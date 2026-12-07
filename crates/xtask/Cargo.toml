@@ -1,0 +1,16 @@
+[package]
+name = "arcweave-xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Build and packaging helper for ArcWeave SolidCraft WebAssembly Component plugins."
+
+[[bin]]
+name = "arcweave-xtask"
+path = "src/main.rs"
+
+[dependencies]
+arcweave-formats.workspace = true
+wit-component.workspace = true

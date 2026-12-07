@@ -274,11 +274,13 @@ ArcWeave/
   - Writer für `marlin`, `klipper`, `rrf` und `.gcode.3mf` sowie Binär-STL-Strangexport.
 - **Akzeptanzkriterium:** Aus einer importierten Referenz-`.gcode`/`.gcode.3mf` wird per CLI deterministisch eine gültige, kollisionsgeprüfte non-planare Druckdatei erzeugt und durch Unit-Tests sowie `wasm32-unknown-unknown`-Check verifiziert.
 
-### Phase 2 – SolidCraft-Plugin (`adapter-solidcraft`) *(festgelegtes Ziel)*
+### Phase 2 – SolidCraft-Plugins (`adapter-solidcraft` & `adapter-solidcraft-export`) *(umgesetzt)*
 - **Umfang:**
-  - `crates/adapter-solidcraft` als WebAssembly Component (`craft:plugin@0.2.0`): `commands@0.2`, deklaratives Parameter-UI (`ui@0.1` / `dialog@0.1`), Speicherung der `ProjectSpec` in `.sc`-Dateien (`storage@0.1`), nutzerweite importierte Druckerprofile (`user-storage@0.1`), automatische Neuberechnung bei `design.changed` (`design@0.1`) und direkter Export-Slot (`formats@0.2` für `.gcode` / `.gcode.3mf` / `.stl`);
-  - Optionale Ergänzung in Phase 2b: `adapter-wasm` + offline `ui/` (Three.js-Diagnose-Vorschau mit Heatmaps) als eigenständiger Web-Viewer.
-- **Akzeptanzkriterium:** Vollständiger interaktiver End-to-End-Workflow direkt in SolidCraft (Kontur/Design auswählen → Profil wählen → Parameter einstellen → Diagnose prüfen → druckbare Datei exportieren).
+  - Zwei eigenständige, WASI-freie WebAssembly-Component-Plugins nach SolidCraft `craft:plugin@0.2.0` plus gemeinsames Crate (`crates/adapter-solidcraft-common`) und `crates/xtask` (`build-solidcraft` mit `wit-component`):
+    - `arcweave` (`crates/adapter-solidcraft`, `command-plugin`): `commands@0.2`, `.sc`-Projektspeicher (`storage@0.1`, `data_format: 1`), nutzerweite Druckerprofile (`user-storage@0.1`), optionales Auslesen offener Körpermaße über `inspect.measure` (`configure`, `diagnostics`, `save-machine-profile`);
+    - `arcweave-export` (`crates/adapter-solidcraft-export`, `exporter-plugin`): `formats@0.2`-Export-Slots für `.gcode`, `.gcode3mf` und Strang-Vorschau-STL (`.awstl`).
+  - Optionale Ergänzung in Phase 2b/3: `adapter-wasm` + offline `ui/` (Three.js-Diagnose-Vorschau mit Heatmaps) als eigenständiger Web-Viewer.
+- **Akzeptanzkriterium:** Beide Pakete (`plugins/arcweave`, `plugins/arcweave-export` sowie ihre `.zip`-Bundles) bestehen `solidcraft-cli plugin check` und `solidcraft-cli plugin test --require-cases` gegen die installierte SolidCraft-Host-Runtime (3/3 bzw. 3/3 Testfälle).
 
 ### Phase 3 – Erweiterte Non-Planar-Modi & Slicer-/Drucker-Ökosystem
 - **Umfang:**

@@ -1,0 +1,14 @@
+{
+  "entry": "save-machine-profile",
+  "params": {
+    "profile_json": "{\"schema_version\":\"1.0.0\",\"id\":\"custom-klipper-test\",\"name\":\"Custom Klipper Test\",\"kinematics\":\"corexy\",\"origin\":\"front_left\",\"build_volume\":{\"shape\":\"box\",\"x_mm\":250,\"y_mm\":250,\"z_mm\":250,\"safe_margin_xy_mm\":2},\"extruders\":[{\"tool_id\":0,\"nozzle_diameter_mm\":0.4,\"filament_diameter_mm\":1.75,\"max_temp_c\":300,\"max_volumetric_flow_mm3_s\":15,\"head_envelope\":{\"kind\":\"cone_cylinder\",\"nozzle_tip_radius_mm\":1.5,\"cone_half_angle_deg\":45,\"carriage_radius_mm\":18,\"carriage_clearance_z_mm\":12}}],\"bed\":{\"heated\":true,\"max_temp_c\":120},\"fans\":{\"part\":{\"index\":0,\"scale\":\"pwm255\"}},\"dialect\":\"klipper\",\"templates\":{\"start_gcode\":\"PRINT_START EXTRUDER_TEMP={{nozzle_temp}} BED_TEMP={{bed_temp}}\",\"end_gcode\":\"PRINT_END\"},\"provenance\":{\"source_kind\":\"user-custom\"}}"
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "saved_id": "custom-klipper-test",
+        "dialect": "klipper"
+      }
+    }
+  }
+}

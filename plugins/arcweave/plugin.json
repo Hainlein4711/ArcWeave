@@ -1,0 +1,158 @@
+{
+  "id": "arcweave",
+  "name": "ArcWeave",
+  "version": "0.1.0",
+  "description": "Printer-agnostic non-planar 3D printing toolpath generator and preflight diagnostics.",
+  "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1"],
+  "runtime": {
+    "module": "arcweave.wasm",
+    "data_format": 1,
+    "commands": ["inspect.measure", "storage.get", "storage.set"],
+    "entries": [
+      {
+        "name": "configure",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "generator": {
+              "type": "string",
+              "title": "Generator",
+              "enum": ["nonplanar-vase", "strand-calib"],
+              "default": "nonplanar-vase"
+            },
+            "machine_preset": {
+              "type": "string",
+              "title": "Machine Profile",
+              "default": "generic-klipper"
+            },
+            "material_preset": {
+              "type": "string",
+              "title": "Material",
+              "enum": ["pla", "petg", "tpu", "abs", "asa"],
+              "default": "pla"
+            },
+            "use_design_dimensions": {
+              "type": "boolean",
+              "title": "Derive dimensions from SolidCraft bodies",
+              "default": false
+            },
+            "height_mm": {
+              "type": "number",
+              "title": "Height",
+              "unit": "mm",
+              "default": 60,
+              "minimum": 4,
+              "maximum": 400
+            },
+            "base_radius_mm": {
+              "type": "number",
+              "title": "Base Radius",
+              "unit": "mm",
+              "default": 30,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "top_radius_mm": {
+              "type": "number",
+              "title": "Top Radius",
+              "unit": "mm",
+              "default": 38,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "profile_shape": {
+              "type": "string",
+              "title": "Profile Shape",
+              "enum": ["cylinder", "taper", "bulge", "hourglass"],
+              "default": "bulge"
+            },
+            "wave_amplitude_mm": {
+              "type": "number",
+              "title": "Non-Planar Wave Amplitude",
+              "unit": "mm",
+              "default": 1.8,
+              "minimum": 0,
+              "maximum": 12
+            },
+            "wave_count": {
+              "type": "integer",
+              "title": "Waves per Revolution",
+              "default": 6,
+              "minimum": 1,
+              "maximum": 24
+            },
+            "twist_deg": {
+              "type": "number",
+              "title": "Total Twist",
+              "unit": "deg",
+              "default": 90,
+              "minimum": -720,
+              "maximum": 720
+            },
+            "layer_height_mm": {
+              "type": "number",
+              "title": "Layer Height",
+              "unit": "mm",
+              "default": 0.24,
+              "minimum": 0.08,
+              "maximum": 0.8
+            },
+            "line_width_mm": {
+              "type": "number",
+              "title": "Line Width",
+              "unit": "mm",
+              "default": 0.6,
+              "minimum": 0.25,
+              "maximum": 2.0
+            },
+            "speed_mm_s": {
+              "type": "number",
+              "title": "Print Speed",
+              "unit": "mm/s",
+              "default": 45,
+              "minimum": 5,
+              "maximum": 300
+            },
+            "bottom_layers": {
+              "type": "integer",
+              "title": "Solid Bottom Layers",
+              "default": 2,
+              "minimum": 0,
+              "maximum": 10
+            }
+          }
+        },
+        "slots": [{"kind": "ribbon", "name": "Model"}]
+      },
+      {
+        "name": "diagnostics",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "properties": {}
+        },
+        "slots": [{"kind": "ribbon", "name": "Inspect"}]
+      },
+      {
+        "name": "save-machine-profile",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "required": ["profile_json"],
+          "properties": {
+            "profile_json": {
+              "type": "string",
+              "title": "MachineProfile JSON"
+            }
+          }
+        }
+      }
+    ],
+    "limits": {
+      "fuel": 10000000000,
+      "memory_mib": 128,
+      "deadline_ms": 30000
+    }
+  }
+}

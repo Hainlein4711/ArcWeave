@@ -27,3 +27,8 @@ Thumbs.db
 *.gcode.3mf
 *.3mf
 !schemas/**
+
+# Built SolidCraft WebAssembly components and packaged zips
+plugins/*/*.wasm
+dist/*.zip
+

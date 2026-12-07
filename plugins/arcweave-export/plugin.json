@@ -1,0 +1,273 @@
+{
+  "id": "arcweave-export",
+  "name": "ArcWeave Exporter",
+  "version": "0.1.0",
+  "description": "Export non-planar G-code, .gcode.3mf containers, and strand preview STLs from SolidCraft.",
+  "capabilities": ["formats@0.2"],
+  "runtime": {
+    "module": "arcweave-export.wasm",
+    "commands": ["inspect.measure"],
+    "entries": [
+      {
+        "name": "gcode",
+        "kind": "exporter",
+        "extensions": ["gcode"],
+        "label": "ArcWeave Non-Planar G-code",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "generator": {
+              "type": "string",
+              "title": "Generator",
+              "enum": ["nonplanar-vase", "strand-calib"],
+              "default": "nonplanar-vase"
+            },
+            "machine_preset": {
+              "type": "string",
+              "title": "Machine Preset",
+              "enum": ["generic-klipper", "generic-marlin", "generic-rrf"],
+              "default": "generic-klipper"
+            },
+            "material_preset": {
+              "type": "string",
+              "title": "Material",
+              "enum": ["pla", "petg", "tpu", "abs", "asa"],
+              "default": "pla"
+            },
+            "use_design_dimensions": {
+              "type": "boolean",
+              "title": "Derive dimensions from SolidCraft bodies",
+              "default": false
+            },
+            "height_mm": {
+              "type": "number",
+              "title": "Height",
+              "unit": "mm",
+              "default": 50,
+              "minimum": 4,
+              "maximum": 400
+            },
+            "base_radius_mm": {
+              "type": "number",
+              "title": "Base Radius",
+              "unit": "mm",
+              "default": 28,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "top_radius_mm": {
+              "type": "number",
+              "title": "Top Radius",
+              "unit": "mm",
+              "default": 34,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "wave_amplitude_mm": {
+              "type": "number",
+              "title": "Wave Amplitude",
+              "unit": "mm",
+              "default": 1.6,
+              "minimum": 0,
+              "maximum": 12
+            },
+            "wave_count": {
+              "type": "integer",
+              "title": "Waves per Revolution",
+              "default": 6,
+              "minimum": 1,
+              "maximum": 24
+            },
+            "bottom_layers": {
+              "type": "integer",
+              "title": "Solid Bottom Layers",
+              "default": 2,
+              "minimum": 0,
+              "maximum": 10
+            },
+            "segments_per_rev": {
+              "type": "integer",
+              "title": "Segments per Revolution",
+              "default": 96,
+              "minimum": 24,
+              "maximum": 360
+            }
+          }
+        }
+      },
+      {
+        "name": "gcode3mf",
+        "kind": "exporter",
+        "extensions": ["gcode3mf"],
+        "label": "ArcWeave Non-Planar 3MF",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "generator": {
+              "type": "string",
+              "title": "Generator",
+              "enum": ["nonplanar-vase", "strand-calib"],
+              "default": "nonplanar-vase"
+            },
+            "machine_preset": {
+              "type": "string",
+              "title": "Machine Preset",
+              "enum": ["generic-klipper", "generic-marlin", "generic-rrf"],
+              "default": "generic-klipper"
+            },
+            "material_preset": {
+              "type": "string",
+              "title": "Material",
+              "enum": ["pla", "petg", "tpu", "abs", "asa"],
+              "default": "pla"
+            },
+            "use_design_dimensions": {
+              "type": "boolean",
+              "title": "Derive dimensions from SolidCraft bodies",
+              "default": false
+            },
+            "height_mm": {
+              "type": "number",
+              "title": "Height",
+              "unit": "mm",
+              "default": 50,
+              "minimum": 4,
+              "maximum": 400
+            },
+            "base_radius_mm": {
+              "type": "number",
+              "title": "Base Radius",
+              "unit": "mm",
+              "default": 28,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "top_radius_mm": {
+              "type": "number",
+              "title": "Top Radius",
+              "unit": "mm",
+              "default": 34,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "wave_amplitude_mm": {
+              "type": "number",
+              "title": "Wave Amplitude",
+              "unit": "mm",
+              "default": 1.6,
+              "minimum": 0,
+              "maximum": 12
+            },
+            "wave_count": {
+              "type": "integer",
+              "title": "Waves per Revolution",
+              "default": 6,
+              "minimum": 1,
+              "maximum": 24
+            },
+            "bottom_layers": {
+              "type": "integer",
+              "title": "Solid Bottom Layers",
+              "default": 2,
+              "minimum": 0,
+              "maximum": 10
+            },
+            "segments_per_rev": {
+              "type": "integer",
+              "title": "Segments per Revolution",
+              "default": 96,
+              "minimum": 24,
+              "maximum": 360
+            }
+          }
+        }
+      },
+      {
+        "name": "strand-stl",
+        "kind": "exporter",
+        "extensions": ["awstl"],
+        "label": "ArcWeave Strand Preview STL",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "generator": {
+              "type": "string",
+              "title": "Generator",
+              "enum": ["nonplanar-vase", "strand-calib"],
+              "default": "nonplanar-vase"
+            },
+            "material_preset": {
+              "type": "string",
+              "title": "Material",
+              "enum": ["pla", "petg", "tpu", "abs", "asa"],
+              "default": "pla"
+            },
+            "use_design_dimensions": {
+              "type": "boolean",
+              "title": "Derive dimensions from SolidCraft bodies",
+              "default": false
+            },
+            "height_mm": {
+              "type": "number",
+              "title": "Height",
+              "unit": "mm",
+              "default": 40,
+              "minimum": 4,
+              "maximum": 400
+            },
+            "base_radius_mm": {
+              "type": "number",
+              "title": "Base Radius",
+              "unit": "mm",
+              "default": 25,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "top_radius_mm": {
+              "type": "number",
+              "title": "Top Radius",
+              "unit": "mm",
+              "default": 30,
+              "minimum": 5,
+              "maximum": 200
+            },
+            "wave_amplitude_mm": {
+              "type": "number",
+              "title": "Wave Amplitude",
+              "unit": "mm",
+              "default": 1.5,
+              "minimum": 0,
+              "maximum": 12
+            },
+            "wave_count": {
+              "type": "integer",
+              "title": "Waves per Revolution",
+              "default": 6,
+              "minimum": 1,
+              "maximum": 24
+            },
+            "bottom_layers": {
+              "type": "integer",
+              "title": "Solid Bottom Layers",
+              "default": 2,
+              "minimum": 0,
+              "maximum": 10
+            },
+            "segments_per_rev": {
+              "type": "integer",
+              "title": "Segments per Revolution",
+              "default": 96,
+              "minimum": 24,
+              "maximum": 360
+            }
+          }
+        }
+      }
+    ],
+    "limits": {
+      "fuel": 10000000000,
+      "memory_mib": 128,
+      "deadline_ms": 30000
+    }
+  }
+}

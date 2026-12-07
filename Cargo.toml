@@ -4,6 +4,10 @@ members = [
     "crates/core",
     "crates/formats",
     "crates/adapter-cli",
+    "crates/adapter-solidcraft-common",
+    "crates/adapter-solidcraft",
+    "crates/adapter-solidcraft-export",
+    "crates/xtask",
 ]
 
 [workspace.package]
@@ -16,8 +20,16 @@ authors = ["ArcWeave Contributors"]
 [workspace.dependencies]
 arcweave-core = { path = "crates/core" }
 arcweave-formats = { path = "crates/formats" }
+arcweave-solidcraft-common = { path = "crates/adapter-solidcraft-common" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 crc32fast = "1"
+wit-bindgen = { version = "0.57", default-features = false, features = ["macros", "realloc", "std", "bitflags"] }
+wit-component = "0.254"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

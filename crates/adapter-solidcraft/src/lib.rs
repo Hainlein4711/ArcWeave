@@ -1,0 +1,180 @@
+wit_bindgen::generate!({
+    path: "../adapter-solidcraft-common/wit",
+    world: "command-plugin",
+});
+
+use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset};
+use arcweave_solidcraft_common::{
+    PluginParams, build_spec_and_profiles, parse_design_bounds, run_diagnostics,
+};
+use craft::plugin::types::{FieldFailure, PluginError};
+use craft::plugin::{commands, control, log, user_storage};
+use exports::craft::plugin::entry::Guest;
+use serde_json::{Value, json};
+
+const MAX_USER_PROFILE_BYTES: usize = 48 * 1024;
+
+struct ArcWeaveCommandPlugin;
+
+impl Guest for ArcWeaveCommandPlugin {
+    fn execute(entry: String, params: String) -> Result<String, PluginError> {
+        match entry.as_str() {
+            "configure" => handle_configure(&params),
+            "diagnostics" => handle_diagnostics(&params),
+            "save-machine-profile" => handle_save_machine_profile(&params),
+            other => Err(invalid_input("entry", format!("unknown entry '{other}'"))),
+        }
+    }
+}
+
+fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
+    let params = PluginParams::from_json_str(raw_params).map_err(|e| invalid_input("params", e))?;
+    if control::cancelled() {
+        return Err(PluginError::Cancelled);
+    }
+    control::progress(0.15, "Reading SolidCraft design state");
+
+    let saved_spec = read_saved_spec();
+    let design_bounds = if params.use_design_dimensions.unwrap_or(false) {
+        read_design_bounds()
+    } else {
+        None
+    };
+
+    let custom_machine = load_custom_machine(params.machine_preset.as_deref())?;
+    control::progress(0.45, "Generating non-planar toolpath & diagnostics");
+
+    let (spec, machine, materials, derived) = build_spec_and_profiles(
+        &params,
+        design_bounds,
+        saved_spec.as_ref(),
+        custom_machine,
+    )
+    .map_err(|e| invalid_input("params", e))?;
+
+    let payload = run_diagnostics(&spec, &machine, &materials, derived)
+        .map_err(|e| invalid_input("params", e))?;
+
+    control::progress(0.85, "Saving ArcWeave specification in design");
+    let storage_args = json!({ "document": payload.spec }).to_string();
+    commands::run("storage.set", &storage_args)?;
+
+    log::log(
+        log::Level::Info,
+        &format!(
+            "ArcWeave configured '{}' ({} segments, ok={})",
+            payload.generator_id, payload.summary.segment_count, payload.ok
+        ),
+    );
+    control::progress(1.0, "Done");
+
+    serde_json::to_string(&payload).map_err(|e| invalid_input("reply", e))
+}
+
+fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
+    let params = PluginParams::from_json_str(raw_params).map_err(|e| invalid_input("params", e))?;
+    if control::cancelled() {
+        return Err(PluginError::Cancelled);
+    }
+
+    let saved_spec = read_saved_spec();
+    let design_bounds = if params.use_design_dimensions.unwrap_or(false) {
+        read_design_bounds()
+    } else {
+        None
+    };
+
+    let custom_machine = load_custom_machine(
+        params
+            .machine_preset
+            .as_deref()
+            .or_else(|| saved_spec.as_ref().map(|s| s.machine_profile_id.as_str())),
+    )?;
+
+    let (spec, machine, materials, derived) = build_spec_and_profiles(
+        &params,
+        design_bounds,
+        saved_spec.as_ref(),
+        custom_machine,
+    )
+    .map_err(|e| invalid_input("params", e))?;
+
+    let payload = run_diagnostics(&spec, &machine, &materials, derived)
+        .map_err(|e| invalid_input("params", e))?;
+
+    serde_json::to_string(&payload).map_err(|e| invalid_input("reply", e))
+}
+
+fn handle_save_machine_profile(raw_params: &str) -> Result<String, PluginError> {
+    let args: Value =
+        serde_json::from_str(raw_params).map_err(|e| invalid_input("params", e))?;
+    let profile_raw = args
+        .get("profile_json")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| invalid_input("profile_json", "expected JSON string of MachineProfile"))?;
+
+    let profile: MachineProfile =
+        serde_json::from_str(profile_raw).map_err(|e| invalid_input("profile_json", e))?;
+
+    let compact = serde_json::to_string(&profile).map_err(|e| invalid_input("profile_json", e))?;
+    if compact.len() > MAX_USER_PROFILE_BYTES {
+        return Err(PluginError::LimitExceeded(
+            "machine profile exceeds 48 KiB user-storage budget".to_string(),
+        ));
+    }
+
+    let key = format!("machine:{}", profile.id);
+    user_storage::set(&key, &compact)?;
+
+    log::log(
+        log::Level::Info,
+        &format!("ArcWeave saved user machine profile '{}'", profile.id),
+    );
+
+    Ok(json!({
+        "saved_id": profile.id,
+        "name": profile.name,
+        "dialect": profile.dialect,
+    })
+    .to_string())
+}
+
+fn read_saved_spec() -> Option<ProjectSpec> {
+    let raw = commands::run("storage.get", "{}").ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    let doc = val.get("document")?;
+    if doc.is_null() {
+        return None;
+    }
+    serde_json::from_value::<ProjectSpec>(doc.clone()).ok()
+}
+
+fn read_design_bounds() -> Option<arcweave_solidcraft_common::DesignBounds> {
+    let raw = commands::run("inspect.measure", "{}").ok()?;
+    parse_design_bounds(&raw)
+}
+
+fn load_custom_machine(machine_id: Option<&str>) -> Result<Option<MachineProfile>, PluginError> {
+    let Some(id) = machine_id else {
+        return Ok(None);
+    };
+    if find_machine_preset(id).is_some() {
+        return Ok(None);
+    }
+    let key = format!("machine:{id}");
+    if let Some(raw) = user_storage::get(&key)? {
+        let profile = serde_json::from_str::<MachineProfile>(&raw)
+            .map_err(|e| invalid_input("machine_preset", format!("corrupt saved profile: {e}")))?;
+        return Ok(Some(profile));
+    }
+    Ok(None)
+}
+
+fn invalid_input(field: &str, reason: impl ToString) -> PluginError {
+    PluginError::InvalidInput(FieldFailure {
+        field: field.to_string(),
+        reason: reason.to_string(),
+    })
+}
+
+export!(ArcWeaveCommandPlugin);

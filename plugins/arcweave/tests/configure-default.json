@@ -1,0 +1,25 @@
+{
+  "entry": "configure",
+  "params": {
+    "generator": "nonplanar-vase",
+    "machine_preset": "generic-klipper",
+    "material_preset": "pla",
+    "height_mm": 12,
+    "base_radius_mm": 18,
+    "top_radius_mm": 22,
+    "wave_amplitude_mm": 1.0,
+    "wave_count": 4,
+    "bottom_layers": 1,
+    "segments_per_rev": 36
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "ok": true,
+        "generator_id": "nonplanar-vase",
+        "machine_id": "generic-klipper",
+        "material_id": "pla"
+      }
+    }
+  }
+}
