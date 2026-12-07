@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arcweave.dev/schemas/machine-profile.schema.json",
+  "title": "ArcWeave MachineProfile",
+  "description": "Printer-agnostic machine capability profile describing kinematics, build volume, extruders, collision geometry, thermal/fan channels, firmware dialect, and lifecycle G-code templates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "kinematics",
+    "origin",
+    "build_volume",
+    "extruders",
+    "bed",
+    "fans",
+    "dialect",
+    "templates",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+      "description": "Stable local profile identifier."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "User-facing profile label (e.g. 'Dual-Extruder CoreXY 350')."
+    },
+    "kinematics": {
+      "type": "string",
+      "enum": ["cartesian", "corexy", "delta"]
+    },
+    "origin": {
+      "type": "string",
+      "enum": ["front_left", "center"],
+      "description": "Coordinate origin of the XY build plate."
+    },
+    "build_volume": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "x_mm", "y_mm", "z_mm"],
+          "properties": {
+            "shape": { "const": "box" },
+            "x_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "y_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "z_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "safe_margin_xy_mm": { "type": "number", "minimum": 0, "default": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "diameter_mm", "z_mm"],
+          "properties": {
+            "shape": { "const": "cylinder" },
+            "diameter_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "z_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "safe_margin_xy_mm": { "type": "number", "minimum": 0, "default": 0 }
+          }
+        }
+      ]
+    },
+    "extruders": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/ExtruderSpec" }
+    },
+    "bed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heated", "max_temp_c"],
+      "properties": {
+        "heated": { "type": "boolean" },
+        "max_temp_c": { "type": "number", "minimum": 0, "maximum": 200 },
+        "plate_types": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "chamber": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heated", "max_temp_c"],
+      "properties": {
+        "heated": { "type": "boolean" },
+        "max_temp_c": { "type": "number", "minimum": 0, "maximum": 150 }
+      }
+    },
+    "fans": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part"],
+      "properties": {
+        "part": { "$ref": "#/$defs/FanChannel" },
+        "aux": { "$ref": "#/$defs/FanChannel" },
+        "exhaust": { "$ref": "#/$defs/FanChannel" }
+      }
+    },
+    "motion_limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_speed_xy_mm_s": { "type": "number", "exclusiveMinimum": 0 },
+        "max_speed_z_mm_s": { "type": "number", "exclusiveMinimum": 0 },
+        "max_accel_xy_mm_s2": { "type": "number", "exclusiveMinimum": 0 },
+        "max_accel_z_mm_s2": { "type": "number", "exclusiveMinimum": 0 },
+        "supports_arc_g2_g3": { "type": "boolean", "default": false }
+      }
+    },
+    "dialect": {
+      "type": "string",
+      "enum": ["marlin", "klipper", "rrf", "gcode3mf"]
+    },
+    "templates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_gcode", "end_gcode"],
+      "properties": {
+        "start_gcode": { "type": "string" },
+        "end_gcode": { "type": "string" },
+        "layer_change_gcode": { "type": "string", "default": "" },
+        "tool_change_gcode": { "type": "string", "default": "" },
+        "container_metadata": {
+          "type": "object",
+          "description": "Optional format-neutral metadata extracted from a user-imported container (e.g. 3MF manifest properties).",
+          "additionalProperties": true
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_kind"],
+      "properties": {
+        "source_kind": {
+          "type": "string",
+          "enum": ["builtin-minimal", "user-imported", "user-custom"]
+        },
+        "source_format": {
+          "type": "string",
+          "enum": ["gcode", "gcode3mf", "manual"]
+        },
+        "imported_at": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string", "maxLength": 1000 }
+      }
+    }
+  },
+  "$defs": {
+    "FanChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "scale"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "scale": {
+          "type": "string",
+          "enum": ["pwm_255", "percent_100", "unit_float"]
+        }
+      }
+    },
+    "ExtruderSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_id",
+        "nozzle_diameter_mm",
+        "filament_diameter_mm",
+        "max_temp_c",
+        "max_volumetric_flow_mm3_s",
+        "head_envelope"
+      ],
+      "properties": {
+        "tool_id": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "label": { "type": "string", "maxLength": 64 },
+        "nozzle_diameter_mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 5.0 },
+        "filament_diameter_mm": { "type": "number", "enum": [1.75, 2.85] },
+        "offset_mm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "z"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
+          }
+        },
+        "max_temp_c": { "type": "number", "minimum": 150, "maximum": 500 },
+        "max_volumetric_flow_mm3_s": { "type": "number", "exclusiveMinimum": 0 },
+        "retract_default": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["length_mm", "speed_mm_s"],
+          "properties": {
+            "length_mm": { "type": "number", "minimum": 0, "maximum": 20 },
+            "speed_mm_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 150 },
+            "z_hop_mm": { "type": "number", "minimum": 0, "maximum": 10 }
+          }
+        },
+        "head_envelope": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "nozzle_tip_radius_mm", "cone_half_angle_deg", "carriage_radius_mm", "carriage_clearance_z_mm"],
+              "properties": {
+                "kind": { "const": "cone_cylinder" },
+                "nozzle_tip_radius_mm": { "type": "number", "exclusiveMinimum": 0 },
+                "cone_half_angle_deg": { "type": "number", "exclusiveMinimum": 0, "maximum": 85 },
+                "carriage_radius_mm": { "type": "number", "exclusiveMinimum": 0 },
+                "carriage_clearance_z_mm": { "type": "number", "minimum": 0 }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "slices"],
+              "properties": {
+                "kind": { "const": "layered_polygon" },
+                "slices": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["z_above_tip_mm", "polygon_xy_mm"],
+                    "properties": {
+                      "z_above_tip_mm": { "type": "number", "minimum": 0 },
+                      "polygon_xy_mm": {
+                        "type": "array",
+                        "minItems": 3,
+                        "items": {
+                          "type": "array",
+                          "prefixItems": [{ "type": "number" }, { "type": "number" }],
+                          "minItems": 2,
+                          "maxItems": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

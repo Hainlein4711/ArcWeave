@@ -1,0 +1,29 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Node / Web / WASM builds
+node_modules/
+dist/
+pkg/
+out/
+*.tsbuildinfo
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.*
+
+# Temporary print & test artifacts
+*.gcode
+*.gcode.3mf
+*.3mf
+!schemas/**

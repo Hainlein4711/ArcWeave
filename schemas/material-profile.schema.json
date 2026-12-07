@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arcweave.dev/schemas/material-profile.schema.json",
+  "title": "ArcWeave MaterialProfile",
+  "description": "Printer-independent material specification for non-planar and free-strand toolpath generation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "family",
+    "density_g_cm3",
+    "nozzle_temp_c",
+    "nozzle_temp_range_c",
+    "bed_temp_c",
+    "max_volumetric_flow_mm3_s",
+    "min_layer_time_s",
+    "cooling"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "family": {
+      "type": "string",
+      "enum": ["PLA", "PETG", "TPU", "ABS", "ASA", "PA", "PC", "CUSTOM"]
+    },
+    "density_g_cm3": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 5.0
+    },
+    "nozzle_temp_c": {
+      "type": "number",
+      "minimum": 140,
+      "maximum": 450
+    },
+    "nozzle_temp_range_c": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "bed_temp_c": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 180
+    },
+    "bed_temps_by_plate": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 180
+      }
+    },
+    "chamber_temp_c": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 120,
+      "default": 0
+    },
+    "max_volumetric_flow_mm3_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "min_layer_time_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "slowdown_min_speed_mm_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 5.0
+    },
+    "retract_override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "length_mm": { "type": "number", "minimum": 0, "maximum": 20 },
+        "speed_mm_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 150 }
+      }
+    },
+    "cooling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_fan_pct", "max_fan_pct", "first_layers_fan_off"],
+      "properties": {
+        "min_fan_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "max_fan_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "bridge_fan_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "aux_fan_pct": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "first_layers_fan_off": { "type": "integer", "minimum": 0, "maximum": 20 }
+      }
+    },
+    "free_strand": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters governing unsupported / airborne non-planar strands.",
+      "properties": {
+        "solidification_time_s": { "type": "number", "minimum": 0 },
+        "max_unsupported_span_nozzle_mult": { "type": "number", "exclusiveMinimum": 0 },
+        "strand_fan_pct": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    }
+  }
+}

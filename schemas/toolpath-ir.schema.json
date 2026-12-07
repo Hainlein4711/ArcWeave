@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arcweave.dev/schemas/toolpath-ir.schema.json",
+  "title": "ArcWeave ToolpathIR",
+  "description": "Printer-neutral intermediate representation for non-planar toolpaths, multi-tool assignments, and per-segment diagnostics.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "units",
+    "tools",
+    "segments",
+    "diagnostics"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["length", "speed", "flow", "temperature"],
+      "properties": {
+        "length": { "const": "mm" },
+        "speed": { "const": "mm/s" },
+        "flow": { "const": "mm3/s" },
+        "temperature": { "const": "C" }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool_id", "nozzle_diameter_mm", "filament_diameter_mm", "material_id"],
+        "properties": {
+          "tool_id": { "type": "integer", "minimum": 0, "maximum": 31 },
+          "nozzle_diameter_mm": { "type": "number", "exclusiveMinimum": 0 },
+          "filament_diameter_mm": { "type": "number", "enum": [1.75, 2.85] },
+          "material_id": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Segment" }
+    },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "summary", "findings", "segment_metrics"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "segment_count",
+            "estimated_time_s",
+            "total_extruded_mm3",
+            "total_filament_g",
+            "max_volumetric_flow_mm3_s",
+            "min_layer_time_s",
+            "bounds_mm"
+          ],
+          "properties": {
+            "segment_count": { "type": "integer", "minimum": 0 },
+            "estimated_time_s": { "type": "number", "minimum": 0 },
+            "total_extruded_mm3": { "type": "number", "minimum": 0 },
+            "total_filament_g": { "type": "number", "minimum": 0 },
+            "max_volumetric_flow_mm3_s": { "type": "number", "minimum": 0 },
+            "min_layer_time_s": { "type": "number", "minimum": 0 },
+            "bounds_mm": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max"],
+              "properties": {
+                "min": {
+                  "type": "array",
+                  "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }],
+                  "minItems": 3,
+                  "maxItems": 3
+                },
+                "max": {
+                  "type": "array",
+                  "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }],
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["severity", "code", "message"],
+            "properties": {
+              "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+              "code": { "type": "string", "minLength": 1 },
+              "message": { "type": "string", "minLength": 1 },
+              "segment_index": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "segment_metrics": {
+          "type": "array",
+          "description": "Parallel array aligned 1:1 with segments for 3D heatmap visualization.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["volumetric_flow_mm3_s", "speed_mm_s", "overhang_deg", "unsupported_span_mm", "collision_margin_mm"],
+            "properties": {
+              "volumetric_flow_mm3_s": { "type": "number", "minimum": 0 },
+              "speed_mm_s": { "type": "number", "minimum": 0 },
+              "layer_time_s": { "type": "number", "minimum": 0 },
+              "overhang_deg": { "type": "number", "minimum": 0, "maximum": 180 },
+              "unsupported_span_mm": { "type": "number", "minimum": 0 },
+              "collision_margin_mm": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "tool_id", "end_mm", "speed_mm_s", "role"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["extrude", "travel", "dwell_extrude", "tool_change", "layer_mark"]
+        },
+        "tool_id": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "end_mm": {
+          "type": "array",
+          "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }],
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "width_mm": { "type": "number", "minimum": 0 },
+        "height_mm": { "type": "number", "minimum": 0 },
+        "speed_mm_s": { "type": "number", "minimum": 0 },
+        "dwell_s": { "type": "number", "minimum": 0 },
+        "fan_part_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "fan_aux_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "nozzle_temp_c": { "type": "number", "minimum": 0 },
+        "retract": { "type": "boolean", "default": false },
+        "role": {
+          "type": "string",
+          "enum": ["bottom", "wall", "non_planar_wall", "free_strand", "bridge", "support", "skirt", "travel", "calib"]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["throttled_flow", "throttled_layer_time", "free_air", "collision_avoidance"]
+          }
+        }
+      }
+    }
+  }
+}
