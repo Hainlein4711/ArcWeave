@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use arcweave_core::model::{
-    DiagnosticFinding, DiagnosticSummary, MachineProfile, MaterialProfile, OutputTarget,
-    ProjectSpec, SafetyOptions, ToolAssignment, SCHEMA_VERSION,
+    DiagnosticFinding, DiagnosticSummary, GeometryInput, GeometryRole, MachineProfile,
+    MaterialProfile, OutputTarget, ProjectSpec, SafetyOptions, ToolAssignment, SCHEMA_VERSION,
 };
 use arcweave_core::{find_machine_preset, find_material_preset, run_pipeline};
 use arcweave_formats::{
-    ContainerPacker, DialectWriter, Gcode3mfPacker, GenericDialectWriter, MeshExportOptions,
-    MeshExporter, StlMeshExporter,
+    ContainerPacker, DialectWriter, Gcode3mfPacker, GenericDialectWriter, GlbMeshExporter,
+    MeshExportOptions, MeshExporter, StlMeshExporter,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ pub struct PluginParams {
     pub generator: Option<String>,
     pub machine_preset: Option<String>,
     pub material_preset: Option<String>,
+    pub secondary_material_preset: Option<String>,
     pub height_mm: Option<f64>,
     pub base_radius_mm: Option<f64>,
     pub top_radius_mm: Option<f64>,
@@ -27,11 +28,14 @@ pub struct PluginParams {
     pub wave_amplitude_mm: Option<f64>,
     pub wave_count: Option<u32>,
     pub twist_deg: Option<f64>,
+    pub rounds: Option<u32>,
+    pub fields_per_rev: Option<u32>,
     pub layer_height_mm: Option<f64>,
     pub line_width_mm: Option<f64>,
     pub speed_mm_s: Option<f64>,
     pub bottom_layers: Option<u32>,
     pub segments_per_rev: Option<u32>,
+    pub svg_outline: Option<String>,
     pub use_design_dimensions: Option<bool>,
     pub custom_machine_json: Option<String>,
 }
@@ -212,6 +216,12 @@ pub fn build_spec_and_profiles(
     if let Some(v) = params.twist_deg {
         map.insert("twist_deg".into(), json!(v));
     }
+    if let Some(v) = params.rounds {
+        map.insert("rounds".into(), json!(v));
+    }
+    if let Some(v) = params.fields_per_rev {
+        map.insert("fields_per_rev".into(), json!(v));
+    }
     if let Some(v) = params.layer_height_mm {
         map.insert("layer_height_mm".into(), json!(v));
     }
@@ -228,6 +238,49 @@ pub fn build_spec_and_profiles(
         map.insert("segments_per_rev".into(), json!(v));
     }
 
+    let geometry_inputs = if let Some(svg) = params
+        .svg_outline
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(vec![GeometryInput::SvgPath {
+            role: GeometryRole::Outline,
+            svg_path_d: svg.to_string(),
+            scale_mm_per_unit: 1.0,
+        }])
+    } else {
+        saved_spec.and_then(|s| s.geometry_inputs.clone())
+    };
+
+    let mut tool_assignments = vec![ToolAssignment {
+        tool_id: 0,
+        material_profile_id: material.id.clone(),
+        temp_offset_c: 0.0,
+        flow_multiplier: 1.0,
+    }];
+    let mut materials = vec![material];
+
+    if let Some(sec_id) = params
+        .secondary_material_preset
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && machine.extruders.iter().any(|e| e.tool_id == 1)
+    {
+        let sec_mat = find_material_preset(sec_id)
+            .ok_or_else(|| format!("unknown secondary material preset '{sec_id}'"))?;
+        tool_assignments.push(ToolAssignment {
+            tool_id: 1,
+            material_profile_id: sec_mat.id.clone(),
+            temp_offset_c: 0.0,
+            flow_multiplier: 1.0,
+        });
+        if !materials.iter().any(|m| m.id == sec_mat.id) {
+            materials.push(sec_mat);
+        }
+    }
+
     let spec = ProjectSpec {
         schema_version: SCHEMA_VERSION.to_string(),
         project_name: saved_spec
@@ -235,15 +288,10 @@ pub fn build_spec_and_profiles(
             .or_else(|| Some("SolidCraft ArcWeave Design".to_string())),
         generator_id,
         params: map,
-        geometry_inputs: saved_spec.and_then(|s| s.geometry_inputs.clone()),
+        geometry_inputs,
         machine_profile_id: machine.id.clone(),
         plate_type: saved_spec.and_then(|s| s.plate_type.clone()),
-        tool_assignments: vec![ToolAssignment {
-            tool_id: 0,
-            material_profile_id: material.id.clone(),
-            temp_offset_c: 0.0,
-            flow_multiplier: 1.0,
-        }],
+        tool_assignments,
         output_target: saved_spec
             .map(|s| s.output_target)
             .unwrap_or(OutputTarget::Gcode3mf),
@@ -252,7 +300,7 @@ pub fn build_spec_and_profiles(
             .unwrap_or_else(SafetyOptions::default),
     };
 
-    Ok((spec, machine, vec![material], derived_from_design))
+    Ok((spec, machine, materials, derived_from_design))
 }
 
 /// Runs the ArcWeave pipeline and produces a compact diagnostic summary payload.
@@ -324,6 +372,9 @@ pub fn export_bytes(
         "strand-stl" => StlMeshExporter
             .export_mesh(&ir, &MeshExportOptions::default())
             .map_err(|e| ExportFailure::InvalidInput(e.to_string())),
+        "strand-glb" => GlbMeshExporter
+            .export_mesh(&ir, &MeshExportOptions::default())
+            .map_err(|e| ExportFailure::InvalidInput(e.to_string())),
         other => Err(ExportFailure::UnsupportedSlot(format!(
             "unsupported export slot '{other}'"
         ))),
@@ -388,9 +439,33 @@ mod tests {
         let stl = export_bytes("strand-stl", &spec, &machine, &materials).unwrap();
         assert!(stl.len() > 84);
 
+        let glb = export_bytes("strand-glb", &spec, &machine, &materials).unwrap();
+        assert!(glb.starts_with(b"glTF"));
+
         assert!(matches!(
             export_bytes("unknown", &spec, &machine, &materials),
             Err(ExportFailure::UnsupportedSlot(_))
         ));
+    }
+
+    #[test]
+    fn builds_strand_wall_dual_extruder_with_svg_outline() {
+        let params = PluginParams {
+            generator: Some("strand-wall".into()),
+            machine_preset: Some("generic-dual-corexy".into()),
+            material_preset: Some("petg".into()),
+            secondary_material_preset: Some("pla".into()),
+            height_mm: Some(12.0),
+            fields_per_rev: Some(8),
+            rounds: Some(2),
+            bottom_layers: Some(1),
+            svg_outline: Some("M -22 -22 L 22 -22 L 22 22 L -22 22 Z".into()),
+            ..Default::default()
+        };
+        let (spec, machine, materials, _) =
+            build_spec_and_profiles(&params, None, None, None).unwrap();
+        assert_eq!(spec.tool_assignments.len(), 2);
+        let diag = run_diagnostics(&spec, &machine, &materials, false).unwrap();
+        assert!(diag.ok, "unexpected findings: {:?}", diag.findings);
     }
 }

@@ -1,15 +1,18 @@
 pub mod nonplanar_vase;
 pub mod strand_calib;
+pub mod strand_wall;
 
 use crate::traits::PathGenerator;
 
 pub use nonplanar_vase::NonPlanarVaseGenerator;
 pub use strand_calib::StrandCalibGenerator;
+pub use strand_wall::StrandWallGenerator;
 
 /// Returns all built-in parametric generators.
 pub fn builtin_generators() -> Vec<Box<dyn PathGenerator>> {
     vec![
         Box::new(NonPlanarVaseGenerator),
+        Box::new(StrandWallGenerator),
         Box::new(StrandCalibGenerator),
     ]
 }

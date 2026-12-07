@@ -1,0 +1,12 @@
+{
+  "entry": "strand-glb",
+  "params": {
+    "height_mm": 10,
+    "base_radius_mm": 18,
+    "top_radius_mm": 22,
+    "wave_amplitude_mm": 1.0,
+    "wave_count": 4,
+    "bottom_layers": 0,
+    "segments_per_rev": 32
+  }
+}

@@ -9,8 +9,9 @@ use arcweave_core::{
     find_generator, find_machine_preset, find_material_preset, run_pipeline,
 };
 use arcweave_formats::{
-    ContainerPacker, DialectWriter, Gcode3mfPacker, GenericDialectWriter, MeshExportOptions,
-    MeshExporter, ProfileImporter, StlMeshExporter, UniversalProfileImporter,
+    ContainerPacker, DialectWriter, Gcode3mfPacker, GenericDialectWriter, GlbMeshExporter,
+    MeshExportOptions, MeshExporter, ProfileImporter, StlMeshExporter, UniversalProfileImporter,
+    postprocess_gcode,
 };
 
 fn main() -> ExitCode {
@@ -65,6 +66,7 @@ fn run(cmd: &str, args: &[String]) -> Result<(), CliOutcome> {
         "sample-spec" => cmd_sample_spec(args),
         "import-profile" => cmd_import_profile(args),
         "generate" => cmd_generate(args),
+        "post-process" => cmd_post_process(args),
         other => Err(CliOutcome::Usage(format!("unknown subcommand '{other}'"))),
     }
 }
@@ -172,17 +174,25 @@ fn cmd_generate(args: &[String]) -> Result<(), CliOutcome> {
     };
 
     let materials = if let Some(path) = material_path {
-        let bytes = fs::read(&path)
-            .map_err(|e| CliOutcome::Runtime(format!("failed to read material '{path}': {e}")))?;
-        vec![
-            serde_json::from_slice(&bytes)
-                .map_err(|e| CliOutcome::Runtime(format!("invalid material JSON: {e}")))?,
-        ]
-    } else if let Some(preset_id) = material_preset_flag {
-        vec![
-            find_material_preset(&preset_id)
-                .ok_or_else(|| CliOutcome::Runtime(format!("unknown material preset '{preset_id}'")))?,
-        ]
+        let mut loaded = Vec::new();
+        for p in path.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let bytes = fs::read(p)
+                .map_err(|e| CliOutcome::Runtime(format!("failed to read material '{p}': {e}")))?;
+            loaded.push(
+                serde_json::from_slice(&bytes)
+                    .map_err(|e| CliOutcome::Runtime(format!("invalid material JSON: {e}")))?,
+            );
+        }
+        loaded
+    } else if let Some(preset_ids) = material_preset_flag {
+        let mut loaded = Vec::new();
+        for preset_id in preset_ids.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            loaded.push(
+                find_material_preset(preset_id)
+                    .ok_or_else(|| CliOutcome::Runtime(format!("unknown material preset '{preset_id}'")))?,
+            );
+        }
+        loaded
     } else {
         let mut loaded = Vec::new();
         for assign in &spec.tool_assignments {
@@ -238,9 +248,9 @@ fn cmd_generate(args: &[String]) -> Result<(), CliOutcome> {
             .map_err(|e| CliOutcome::Runtime(e.to_string()))?,
         OutputTarget::Ir => serde_json::to_vec_pretty(&ir)
             .map_err(|e| CliOutcome::Runtime(e.to_string()))?,
-        OutputTarget::Glb => {
-            return Err(CliOutcome::Runtime("GLB export is planned for Phase 3".into()));
-        }
+        OutputTarget::Glb => GlbMeshExporter
+            .export_mesh(&ir, &MeshExportOptions::default())
+            .map_err(|e| CliOutcome::Runtime(e.to_string()))?,
     };
 
     fs::write(&out_path, &output_bytes)
@@ -253,6 +263,31 @@ fn cmd_generate(args: &[String]) -> Result<(), CliOutcome> {
         ir.diagnostics.summary.segment_count,
         ir.diagnostics.summary.estimated_time_s,
         ir.diagnostics.summary.total_filament_g
+    );
+    Ok(())
+}
+
+fn cmd_post_process(args: &[String]) -> Result<(), CliOutcome> {
+    let in_path = flag_value(args, "--in")?
+        .ok_or_else(|| CliOutcome::Usage("missing --in <file.gcode>".into()))?;
+    let out_path = flag_value(args, "--out")?.unwrap_or_else(|| in_path.clone());
+
+    let input = fs::read(&in_path)
+        .map_err(|e| CliOutcome::Runtime(format!("failed to read '{in_path}': {e}")))?;
+    let (processed, summary) = postprocess_gcode(&input, None, None, &[])
+        .map_err(|e| CliOutcome::Runtime(e.to_string()))?;
+
+    fs::write(&out_path, &processed)
+        .map_err(|e| CliOutcome::Runtime(format!("failed to write '{out_path}': {e}")))?;
+
+    println!(
+        "Post-processed {} -> {} ({} extrude moves, {:.2} mm E, Z [{:.2}, {:.2}] mm)",
+        in_path,
+        out_path,
+        summary.extrude_moves,
+        summary.total_e_mm,
+        summary.min_xyz_mm[2],
+        summary.max_xyz_mm[2]
     );
     Ok(())
 }
@@ -278,6 +313,7 @@ fn print_usage() {
           arcweave list-presets\n  \
           arcweave sample-spec [--generator <id>] [--out <spec.json>]\n  \
           arcweave import-profile --in <file.gcode|file.gcode.3mf> --out <profile.json> [--name <label>]\n  \
-          arcweave generate --spec <spec.json> [--machine <file>|--machine-preset <id>] [--material <file>|--material-preset <id>] --out <out-file> [--report <report.json>]\n"
+          arcweave generate --spec <spec.json> [--machine <file>|--machine-preset <id>] [--material <file>|--material-preset <id[,id2]>] --out <out-file> [--report <report.json>]\n  \
+          arcweave post-process --in <file.gcode> [--out <file.gcode>]\n"
     );
 }

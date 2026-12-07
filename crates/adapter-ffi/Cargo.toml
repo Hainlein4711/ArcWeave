@@ -1,0 +1,16 @@
+[package]
+name = "arcweave-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "C-ABI shared/static library bindings for embedding ArcWeave into C++ slicers (OrcaSlicer, PrusaSlicer)."
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+arcweave-core.workspace = true
+arcweave-formats.workspace = true
+serde_json.workspace = true

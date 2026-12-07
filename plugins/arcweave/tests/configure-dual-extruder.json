@@ -1,0 +1,24 @@
+{
+  "entry": "configure",
+  "params": {
+    "generator": "strand-wall",
+    "machine_preset": "generic-dual-corexy",
+    "material_preset": "petg",
+    "secondary_material_preset": "pla",
+    "height_mm": 12,
+    "base_radius_mm": 22,
+    "top_radius_mm": 25,
+    "fields_per_rev": 8,
+    "rounds": 2,
+    "bottom_layers": 1
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "ok": true,
+        "generator_id": "strand-wall",
+        "machine_id": "generic-dual-corexy"
+      }
+    }
+  }
+}

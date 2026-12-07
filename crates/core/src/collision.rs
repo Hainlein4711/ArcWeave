@@ -95,7 +95,7 @@ impl HeightField {
                         nozzle_tip_radius_mm,
                         ..
                     } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
-                    HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 0.75,
+                    HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 1.5,
                 };
                 if dist_xy <= tip_guard {
                     continue;

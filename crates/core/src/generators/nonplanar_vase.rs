@@ -8,6 +8,7 @@ use crate::model::{
     GeometryRole, IrUnits, MachineProfile, MaterialProfile, Origin, ProjectSpec, SCHEMA_VERSION,
     Segment, SegmentKind, SegmentMetric, SegmentRole, ToolEntry, ToolpathIR,
 };
+use crate::svg::parse_svg_path_d;
 use crate::traits::{
     GeneratorMetadata, ParameterField, ParameterSchema, ParameterType, PathGenerator,
 };
@@ -53,26 +54,36 @@ impl PathGenerator for NonPlanarVaseGenerator {
         machine: &MachineProfile,
         materials: &[MaterialProfile],
     ) -> Result<ToolpathIR, CoreError> {
-        let assignment = spec
+        let base_assign = spec
             .tool_assignments
             .first()
             .ok_or_else(|| CoreError::InvalidSpec("at least one tool assignment is required".into()))?;
-        let extruder = machine
+        let wall_assign = spec.tool_assignments.get(1).unwrap_or(base_assign);
+        let base_ext = machine
             .extruders
             .iter()
-            .find(|e| e.tool_id == assignment.tool_id)
-            .ok_or(CoreError::UnknownTool(assignment.tool_id))?;
-        let material = materials
+            .find(|e| e.tool_id == base_assign.tool_id)
+            .ok_or(CoreError::UnknownTool(base_assign.tool_id))?;
+        let wall_ext = machine
+            .extruders
             .iter()
-            .find(|m| m.id == assignment.material_profile_id)
-            .ok_or_else(|| CoreError::MissingMaterial(assignment.material_profile_id.clone()))?;
+            .find(|e| e.tool_id == wall_assign.tool_id)
+            .ok_or(CoreError::UnknownTool(wall_assign.tool_id))?;
+        let base_mat = materials
+            .iter()
+            .find(|m| m.id == base_assign.material_profile_id)
+            .ok_or_else(|| CoreError::MissingMaterial(base_assign.material_profile_id.clone()))?;
+        let wall_mat = materials
+            .iter()
+            .find(|m| m.id == wall_assign.material_profile_id)
+            .ok_or_else(|| CoreError::MissingMaterial(wall_assign.material_profile_id.clone()))?;
 
         let height_mm = get_f64(&spec.params, "height_mm", 90.0, 2.0, 1000.0)?;
         let base_radius_mm = get_f64(&spec.params, "base_radius_mm", 35.0, 3.0, 400.0)?;
         let top_radius_mm = get_f64(&spec.params, "top_radius_mm", 45.0, 3.0, 400.0)?;
         let profile_shape = get_str(&spec.params, "profile_shape", "bulge");
-        let layer_height_mm = get_f64(&spec.params, "layer_height_mm", (extruder.nozzle_diameter_mm * 0.6).clamp(0.12, 0.5), 0.05, 1.5)?;
-        let line_width_mm = get_f64(&spec.params, "line_width_mm", (extruder.nozzle_diameter_mm * 1.25).clamp(0.3, 2.5), 0.15, 3.0)?;
+        let layer_height_mm = get_f64(&spec.params, "layer_height_mm", (wall_ext.nozzle_diameter_mm * 0.6).clamp(0.12, 0.5), 0.05, 1.5)?;
+        let line_width_mm = get_f64(&spec.params, "line_width_mm", (wall_ext.nozzle_diameter_mm * 1.25).clamp(0.3, 2.5), 0.15, 3.0)?;
         let speed_mm_s = get_f64(&spec.params, "speed_mm_s", 45.0, 2.0, 400.0)?;
         let bottom_layers = get_u32(&spec.params, "bottom_layers", 2, 0, 20)?;
         let wave_amp_mm = get_f64(&spec.params, "wave_amplitude_mm", 2.0, 0.0, 20.0)?;
@@ -81,19 +92,20 @@ impl PathGenerator for NonPlanarVaseGenerator {
         let segs_per_rev = get_u32(&spec.params, "segments_per_rev", 96, 16, 720)?;
 
         let center = plate_center(machine);
-        let nozzle_temp = material.nozzle_temp_c + assignment.temp_offset_c;
-        let outline_poly = extract_outline(spec);
+        let base_nozzle_temp = base_mat.nozzle_temp_c + base_assign.temp_offset_c;
+        let wall_nozzle_temp = wall_mat.nozzle_temp_c + wall_assign.temp_offset_c;
+        let outline_poly = extract_outline(spec)?;
 
         let mut segments = Vec::new();
-        let fan_max = material.cooling.max_fan_pct;
-        let first_fan_off = material.cooling.first_layers_fan_off;
+        let base_fan_max = base_mat.cooling.max_fan_pct;
+        let base_first_fan_off = base_mat.cooling.first_layers_fan_off;
 
-        // 1. Optional solid spiral bottom layers
+        // 1. Optional solid spiral bottom layers (using tool_assignments[0])
         let base_z = layer_height_mm;
         let mut started = false;
         for layer_idx in 0..bottom_layers {
             let z = (layer_idx as f64 + 1.0) * layer_height_mm;
-            let fan = if layer_idx < first_fan_off { 0.0 } else { fan_max };
+            let fan = if layer_idx < base_first_fan_off { 0.0 } else { base_fan_max };
             let r_outer = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref())
                 - line_width_mm * 0.5;
             let rings = (r_outer / line_width_mm).max(1.0);
@@ -104,7 +116,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
                 let start_y = center[1];
                 segments.push(Segment {
                     kind: SegmentKind::Travel,
-                    tool_id: assignment.tool_id,
+                    tool_id: base_assign.tool_id,
                     end_mm: [start_x, start_y, z],
                     width_mm: None,
                     height_mm: None,
@@ -112,7 +124,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
                     dwell_s: None,
                     fan_part_pct: Some(0.0),
                     fan_aux_pct: Some(0.0),
-                    nozzle_temp_c: Some(nozzle_temp),
+                    nozzle_temp_c: Some(base_nozzle_temp),
                     retract: false,
                     role: SegmentRole::Travel,
                     flags: Vec::new(),
@@ -121,7 +133,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
             } else {
                 segments.push(Segment {
                     kind: SegmentKind::LayerMark,
-                    tool_id: assignment.tool_id,
+                    tool_id: base_assign.tool_id,
                     end_mm: [center[0], center[1], z],
                     width_mm: None,
                     height_mm: None,
@@ -144,15 +156,15 @@ impl PathGenerator for NonPlanarVaseGenerator {
                 let y = center[1] + local_r * theta.sin();
                 segments.push(Segment {
                     kind: SegmentKind::Extrude,
-                    tool_id: assignment.tool_id,
+                    tool_id: base_assign.tool_id,
                     end_mm: [x, y, z],
-                    width_mm: Some(line_width_mm),
+                    width_mm: Some((base_ext.nozzle_diameter_mm * 1.2).max(0.35)),
                     height_mm: Some(layer_height_mm),
                     speed_mm_s: (speed_mm_s * 0.7).max(10.0),
                     dwell_s: None,
                     fan_part_pct: Some(fan),
-                    fan_aux_pct: Some(material.cooling.aux_fan_pct),
-                    nozzle_temp_c: Some(nozzle_temp),
+                    fan_aux_pct: Some(base_mat.cooling.aux_fan_pct),
+                    nozzle_temp_c: Some(base_nozzle_temp),
                     retract: false,
                     role: SegmentRole::Bottom,
                     flags: Vec::new(),
@@ -160,18 +172,37 @@ impl PathGenerator for NonPlanarVaseGenerator {
             }
         }
 
-        // 2. Continuous non-planar spiral wall
+        // 2. Continuous non-planar spiral wall (switches to tool_assignments[1] if present)
         let start_wall_z = (bottom_layers as f64) * layer_height_mm + base_z;
         let wall_height = (height_mm - start_wall_z).max(layer_height_mm * 2.0);
         let turns = (wall_height / layer_height_mm).max(2.0);
         let total_wall_steps = (turns * segs_per_rev as f64).ceil() as usize;
         let twist_rad = twist_deg.to_radians();
 
+        if started && wall_assign.tool_id != base_assign.tool_id {
+            let r0 = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref());
+            segments.push(Segment {
+                kind: SegmentKind::ToolChange,
+                tool_id: wall_assign.tool_id,
+                end_mm: [center[0] + r0, center[1], start_wall_z],
+                width_mm: None,
+                height_mm: None,
+                speed_mm_s: 0.0,
+                dwell_s: None,
+                fan_part_pct: None,
+                fan_aux_pct: None,
+                nozzle_temp_c: Some(wall_nozzle_temp),
+                retract: true,
+                role: SegmentRole::NonPlanarWall,
+                flags: Vec::new(),
+            });
+        }
+
         if !started {
             let r0 = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref());
             segments.push(Segment {
                 kind: SegmentKind::Travel,
-                tool_id: assignment.tool_id,
+                tool_id: wall_assign.tool_id,
                 end_mm: [center[0] + r0, center[1], start_wall_z],
                 width_mm: None,
                 height_mm: None,
@@ -179,13 +210,15 @@ impl PathGenerator for NonPlanarVaseGenerator {
                 dwell_s: None,
                 fan_part_pct: Some(0.0),
                 fan_aux_pct: Some(0.0),
-                nozzle_temp_c: Some(nozzle_temp),
+                nozzle_temp_c: Some(wall_nozzle_temp),
                 retract: false,
                 role: SegmentRole::Travel,
                 flags: Vec::new(),
             });
         }
 
+        let wall_fan_max = wall_mat.cooling.max_fan_pct;
+        let wall_first_fan_off = wall_mat.cooling.first_layers_fan_off;
         let mut last_rev_idx: u32 = 0;
         for step in 0..=total_wall_steps {
             let u = step as f64 / total_wall_steps as f64;
@@ -211,7 +244,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
                 last_rev_idx = rev_idx;
                 segments.push(Segment {
                     kind: SegmentKind::LayerMark,
-                    tool_id: assignment.tool_id,
+                    tool_id: wall_assign.tool_id,
                     end_mm: [x, y, z],
                     width_mm: None,
                     height_mm: None,
@@ -227,7 +260,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
             }
 
             let abs_layer = bottom_layers + rev_idx;
-            let fan = if abs_layer < first_fan_off { 0.0 } else { fan_max };
+            let fan = if abs_layer < wall_first_fan_off { 0.0 } else { wall_fan_max };
             let role = if wave_amp_mm > 0.01 && smooth_envelope > 0.01 {
                 SegmentRole::NonPlanarWall
             } else {
@@ -237,15 +270,15 @@ impl PathGenerator for NonPlanarVaseGenerator {
             if step == 0 && started {
                 segments.push(Segment {
                     kind: SegmentKind::Travel,
-                    tool_id: assignment.tool_id,
+                    tool_id: wall_assign.tool_id,
                     end_mm: [x, y, z],
                     width_mm: None,
                     height_mm: None,
                     speed_mm_s: 100.0,
                     dwell_s: None,
                     fan_part_pct: Some(fan),
-                    fan_aux_pct: Some(material.cooling.aux_fan_pct),
-                    nozzle_temp_c: Some(nozzle_temp),
+                    fan_aux_pct: Some(wall_mat.cooling.aux_fan_pct),
+                    nozzle_temp_c: Some(wall_nozzle_temp),
                     retract: false,
                     role: SegmentRole::Travel,
                     flags: Vec::new(),
@@ -253,15 +286,15 @@ impl PathGenerator for NonPlanarVaseGenerator {
             } else if step > 0 {
                 segments.push(Segment {
                     kind: SegmentKind::Extrude,
-                    tool_id: assignment.tool_id,
+                    tool_id: wall_assign.tool_id,
                     end_mm: [x, y, z],
                     width_mm: Some(line_width_mm),
                     height_mm: Some(layer_height_mm),
                     speed_mm_s,
                     dwell_s: None,
                     fan_part_pct: Some(fan),
-                    fan_aux_pct: Some(material.cooling.aux_fan_pct),
-                    nozzle_temp_c: Some(nozzle_temp),
+                    fan_aux_pct: Some(wall_mat.cooling.aux_fan_pct),
+                    nozzle_temp_c: Some(wall_nozzle_temp),
                     retract: false,
                     role,
                     flags: Vec::new(),
@@ -269,7 +302,8 @@ impl PathGenerator for NonPlanarVaseGenerator {
             }
         }
 
-        Ok(empty_ir(extruder.tool_id, extruder.nozzle_diameter_mm, extruder.filament_diameter_mm, &material.id, segments))
+        let tools = build_tool_table(machine, spec);
+        Ok(empty_ir_with_tools(tools, segments))
     }
 }
 
@@ -278,7 +312,7 @@ fn smoothstep(t: f64) -> f64 {
     c * c * (3.0 - 2.0 * c)
 }
 
-fn sample_radius(
+pub(crate) fn sample_radius(
     u: f64,
     theta: f64,
     base_r: f64,
@@ -308,17 +342,44 @@ fn sample_radius(
     (base_r * scale).max(2.0)
 }
 
-fn extract_outline(spec: &ProjectSpec) -> Option<Vec<[f64; 3]>> {
-    let inputs = spec.geometry_inputs.as_ref()?;
+pub(crate) fn extract_outline(spec: &ProjectSpec) -> Result<Option<Vec<[f64; 3]>>, CoreError> {
+    let Some(inputs) = spec.geometry_inputs.as_ref() else {
+        return Ok(None);
+    };
     for item in inputs {
-        if let GeometryInput::Polyline3d { role, points_mm, .. } = item
-            && *role == GeometryRole::Outline
-            && points_mm.len() >= 3
-        {
-            return Some(points_mm.clone());
+        match item {
+            GeometryInput::Polyline3d { role, points_mm, .. }
+                if *role == GeometryRole::Outline && points_mm.len() >= 3 =>
+            {
+                return Ok(Some(points_mm.clone()));
+            }
+            GeometryInput::SvgPath {
+                role,
+                svg_path_d,
+                scale_mm_per_unit,
+            } if *role == GeometryRole::Outline => {
+                let pts = parse_svg_path_d(svg_path_d, *scale_mm_per_unit)?;
+                return Ok(Some(pts));
+            }
+            _ => {}
         }
     }
-    None
+    Ok(None)
+}
+
+pub(crate) fn build_tool_table(machine: &MachineProfile, spec: &ProjectSpec) -> Vec<ToolEntry> {
+    spec.tool_assignments
+        .iter()
+        .filter_map(|assign| {
+            let ext = machine.extruders.iter().find(|e| e.tool_id == assign.tool_id)?;
+            Some(ToolEntry {
+                tool_id: assign.tool_id,
+                nozzle_diameter_mm: ext.nozzle_diameter_mm,
+                filament_diameter_mm: ext.filament_diameter_mm,
+                material_id: assign.material_profile_id.clone(),
+            })
+        })
+        .collect()
 }
 
 fn sample_radial_polygon(theta: f64, poly: &[[f64; 3]]) -> f64 {
@@ -371,6 +432,18 @@ pub(crate) fn empty_ir(
     material_id: &str,
     segments: Vec<Segment>,
 ) -> ToolpathIR {
+    empty_ir_with_tools(
+        vec![ToolEntry {
+            tool_id,
+            nozzle_diameter_mm,
+            filament_diameter_mm,
+            material_id: material_id.to_string(),
+        }],
+        segments,
+    )
+}
+
+pub(crate) fn empty_ir_with_tools(tools: Vec<ToolEntry>, segments: Vec<Segment>) -> ToolpathIR {
     let segment_metrics = vec![
         SegmentMetric {
             volumetric_flow_mm3_s: 0.0,
@@ -386,12 +459,7 @@ pub(crate) fn empty_ir(
     ToolpathIR {
         schema_version: SCHEMA_VERSION.to_string(),
         units: IrUnits::default(),
-        tools: vec![ToolEntry {
-            tool_id,
-            nozzle_diameter_mm,
-            filament_diameter_mm,
-            material_id: material_id.to_string(),
-        }],
+        tools,
         segments,
         diagnostics: DiagnosticReport {
             ok: true,

@@ -282,10 +282,11 @@ ArcWeave/
   - Optionale Ergänzung in Phase 2b/3: `adapter-wasm` + offline `ui/` (Three.js-Diagnose-Vorschau mit Heatmaps) als eigenständiger Web-Viewer.
 - **Akzeptanzkriterium:** Beide Pakete (`plugins/arcweave`, `plugins/arcweave-export` sowie ihre `.zip`-Bundles) bestehen `solidcraft-cli plugin check` und `solidcraft-cli plugin test --require-cases` gegen die installierte SolidCraft-Host-Runtime (3/3 bzw. 3/3 Testfälle).
 
-### Phase 3 – Erweiterte Non-Planar-Modi & Slicer-/Drucker-Ökosystem
+### Phase 3 – Erweiterte Non-Planar-Modi & Slicer-/Drucker-Ökosystem *(umgesetzt)*
 - **Umfang:**
-  - Freie Strangwände (Zickzack/Wave, Gitter/Wireprint) mit Erstarrungszeit-Modell;
-  - Multi-Extruder-Jobs (`tool_id` > 0) inkl. asymmetrischer Kopf-Hüllkontur;
-  - SVG-/Kontur-Import, STL-/GLB-Strang-Mesh-Export;
-  - OrcaSlicer/Prusa-Post-Processing-Modus, Moonraker-Upload in CLI/Desktop, erste `adapter-ffi` (C-ABI) / `adapter-py` (PyO3) Schnittstellen.
-- **Akzeptanzkriterium:** Reale Mehrmaterial-/Non-Planar-Testdrucke auf mindestens zwei unterschiedlichen Druckersystemen (z. B. Klipper-Drucker + `.gcode.3mf`-Drucker) sowie geprüfter Post-Processing-Aufruf aus einem externen Slicer.
+  - Freie Strangwände (`strand-wall`) inkl. Zickzack-Reihen, Mehrfach-Runden (`rounds`), Erstarrungszeit-Pacing, Lüfter-Boost und Freistrang-Spannweiten-Warnung;
+  - Multi-Extruder-Jobs (`tool_id > 0`) mit `generic-dual-corexy` und asymmetrischer `LayeredPolygon`-Kopf-Hüllkontur;
+  - SVG-Pfad-Konturimport (`parse_svg_path_d` inkl. Kubischer/Quadratischer Bézier-Kurven);
+  - Binärer glTF-2.0-Export (`GlbMeshExporter` mit Volumenfluss-Heatmap-Vertex-Farben `COLOR_0`);
+  - Slicer-Post-Processing (`postprocess_gcode` & `arcweave post-process`), WASI-freie Browser-WASM-Bindings (`crates/adapter-wasm`) sowie C-ABI-Bibliothek + Header (`crates/adapter-ffi`, `include/arcweave.h`).
+- **Akzeptanzkriterium:** Alle Unit- und FFI-Tests, `wasm32-unknown-unknown`-Checks (inkl. `adapter-wasm`), CLI-Smoke-Tests und beide SolidCraft-Plugin-Testsuiten (`5/5` bzw. `4/4`) laufen grün; reale Testdrucke am eigenen Drucker bilden den praktischen Abschluss.

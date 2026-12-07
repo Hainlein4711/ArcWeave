@@ -3,6 +3,7 @@ pub mod error;
 pub mod generators;
 pub mod model;
 pub mod pipeline;
+pub mod svg;
 pub mod traits;
 
 pub use error::CoreError;
@@ -13,6 +14,7 @@ pub use model::{
     SegmentKind, SegmentRole, Severity, ToolAssignment, ToolpathIR, SCHEMA_VERSION,
 };
 pub use pipeline::{cross_section_area_mm2, run_pipeline};
+pub use svg::parse_svg_path_d;
 pub use traits::{GeneratorMetadata, ParameterField, ParameterSchema, ParameterType, PathGenerator};
 
 #[cfg(test)]
@@ -138,6 +140,9 @@ mod tests {
         let mut spec = sample_vase_spec();
         spec.params.insert("base_radius_mm".into(), json!(180.0));
         spec.params.insert("top_radius_mm".into(), json!(180.0));
+        spec.params.insert("bottom_layers".into(), json!(0));
+        spec.params.insert("height_mm".into(), json!(8.0));
+        spec.params.insert("segments_per_rev".into(), json!(32));
 
         let machine = find_machine_preset("generic-marlin").unwrap();
         let material = find_material_preset("pla").unwrap();
@@ -150,6 +155,71 @@ mod tests {
                 .iter()
                 .any(|f| f.code == "OUT_OF_BUILD_VOLUME")
         );
+    }
+
+    #[test]
+    fn svg_path_parser_handles_rect_and_bezier() {
+        let rect = parse_svg_path_d("M 0 0 L 40 0 L 40 30 L 0 30 Z", 1.0).unwrap();
+        assert_eq!(rect.len(), 5);
+        assert_eq!(rect[1], [40.0, 0.0, 0.0]);
+
+        let curved = parse_svg_path_d("M 0,0 C 10,0 20,10 20,20 L 0,20 Z", 0.5).unwrap();
+        assert!(curved.len() > 10);
+        assert_eq!(curved[12], [10.0, 10.0, 0.0]);
+    }
+
+    #[test]
+    fn strand_wall_and_dual_extruder_svg_work_cleanly() {
+        let mut params = BTreeMap::new();
+        params.insert("height_mm".into(), json!(14.0));
+        params.insert("base_radius_mm".into(), json!(24.0));
+        params.insert("top_radius_mm".into(), json!(26.0));
+        params.insert("fields_per_rev".into(), json!(10));
+        params.insert("rounds".into(), json!(2));
+        params.insert("bottom_layers".into(), json!(1));
+
+        let spec = ProjectSpec {
+            schema_version: SCHEMA_VERSION.into(),
+            project_name: Some("Dual Strand Wall".into()),
+            generator_id: "strand-wall".into(),
+            params,
+            geometry_inputs: Some(vec![crate::model::GeometryInput::SvgPath {
+                role: crate::model::GeometryRole::Outline,
+                svg_path_d: "M -22 -22 L 22 -22 L 22 22 L -22 22 Z".to_string(),
+                scale_mm_per_unit: 1.0,
+            }]),
+            machine_profile_id: "generic-dual-corexy".into(),
+            plate_type: None,
+            tool_assignments: vec![
+                ToolAssignment {
+                    tool_id: 0,
+                    material_profile_id: "petg".into(),
+                    temp_offset_c: 0.0,
+                    flow_multiplier: 1.0,
+                },
+                ToolAssignment {
+                    tool_id: 1,
+                    material_profile_id: "pla".into(),
+                    temp_offset_c: 0.0,
+                    flow_multiplier: 1.0,
+                },
+            ],
+            output_target: OutputTarget::Gcode,
+            safety: SafetyOptions::default(),
+        };
+
+        let machine = find_machine_preset("generic-dual-corexy").unwrap();
+        let materials = vec![
+            find_material_preset("petg").unwrap(),
+            find_material_preset("pla").unwrap(),
+        ];
+        let ir = run_pipeline(&spec, &machine, &materials).unwrap();
+
+        assert!(ir.diagnostics.ok, "unexpected errors: {:?}", ir.diagnostics.findings);
+        assert_eq!(ir.tools.len(), 2);
+        assert!(ir.segments.iter().any(|s| s.kind == SegmentKind::ToolChange && s.tool_id == 1));
+        assert!(ir.segments.iter().any(|s| s.role == SegmentRole::FreeStrand && s.tool_id == 1));
+        assert!(ir.diagnostics.segment_metrics.iter().any(|m| m.unsupported_span_mm > 0.0));
     }
 
     #[test]

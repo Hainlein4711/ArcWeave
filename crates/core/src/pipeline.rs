@@ -6,7 +6,7 @@ use crate::generators::find_generator;
 use crate::model::{
     BoundsMm, BuildVolume, DiagnosticFinding, DiagnosticSummary, ExtruderSpec, MachineProfile,
     MaterialProfile, Origin, ProjectSpec, Segment, SegmentFlag, SegmentKind, SegmentMetric,
-    Severity, ToolpathIR,
+    SegmentRole, Severity, ToolpathIR,
 };
 
 /// Runs the complete ArcWeave generation, physics, slowdown, collision, and preflight pipeline.
@@ -79,8 +79,32 @@ pub fn run_pipeline(
                     seg.flags.push(SegmentFlag::ThrottledFlow);
                 }
             }
+
+            if (seg.role == SegmentRole::FreeStrand || seg.flags.contains(&SegmentFlag::FreeAir))
+                && let Some(fs) = &mat.free_strand
+            {
+                if let Some(sf) = fs.strand_fan_pct {
+                    seg.fan_part_pct = Some(seg.fan_part_pct.unwrap_or(0.0).max(sf));
+                }
+                if let Some(t_sol) = fs.solidification_time_s
+                    && t_sol > 0.0
+                {
+                    let seg_dist = distance_3d(prev_pos, seg.end_mm);
+                    if seg_dist > 1e-4 {
+                        let paced_speed = (seg_dist / t_sol).max(mat.slowdown_min_speed_mm_s);
+                        if seg.speed_mm_s > paced_speed + 1e-6 {
+                            seg.speed_mm_s = paced_speed;
+                            if !seg.flags.contains(&SegmentFlag::ThrottledLayerTime) {
+                                seg.flags.push(SegmentFlag::ThrottledLayerTime);
+                            }
+                        }
+                    }
+                }
+            }
         }
-        prev_pos = seg.end_mm;
+        if seg.kind != SegmentKind::LayerMark && seg.kind != SegmentKind::ToolChange {
+            prev_pos = seg.end_mm;
+        }
     }
     let _ = prev_pos;
 
@@ -164,6 +188,7 @@ pub fn run_pipeline(
         let mut collision_margin = f64::INFINITY;
         let mut flow = 0.0_f64;
         let mut overhang_deg = 0.0_f64;
+        let mut unsupported_span = 0.0_f64;
 
         // Check NaN/Inf
         if !seg.end_mm.iter().all(|v| v.is_finite()) || !seg.speed_mm_s.is_finite() {
@@ -251,7 +276,7 @@ pub fn run_pipeline(
         }
 
         if seg.kind == SegmentKind::Extrude {
-            if let (Some(w), Some(h), Some((_, mat, flow_mult))) =
+            if let (Some(w), Some(h), Some((ext, mat, flow_mult))) =
                 (seg.width_mm, seg.height_mm, lookup_tool(seg.tool_id))
             {
                 let area = cross_section_area_mm2(w, h) * flow_mult;
@@ -261,6 +286,26 @@ pub fn run_pipeline(
                 total_vol_mm3 += vol;
                 total_mass_g += (vol / 1000.0) * mat.density_g_cm3;
                 heightfield.record_segment(cur_pos, seg.end_mm, w);
+
+                if seg.role == SegmentRole::FreeStrand || seg.flags.contains(&SegmentFlag::FreeAir) {
+                    unsupported_span = dist;
+                    if let Some(fs) = &mat.free_strand
+                        && let Some(mult) = fs.max_unsupported_span_nozzle_mult
+                    {
+                        let limit = ext.nozzle_diameter_mm * mult;
+                        if unsupported_span > limit * 6.0 {
+                            findings.push(DiagnosticFinding {
+                                severity: Severity::Warning,
+                                code: "UNSUPPORTED_SPAN_WARNING".to_string(),
+                                message: format!(
+                                    "free-strand segment {idx} span {:.2} mm is very long relative to {:.2} mm nozzle (coiling risk)",
+                                    unsupported_span, ext.nozzle_diameter_mm
+                                ),
+                                segment_index: Some(idx),
+                            });
+                        }
+                    }
+                }
             }
             if dist > 1e-6 {
                 let dz = (seg.end_mm[2] - cur_pos[2]).abs();
@@ -280,7 +325,7 @@ pub fn run_pipeline(
             speed_mm_s: seg.speed_mm_s,
             layer_time_s: layer_times_per_seg[idx],
             overhang_deg,
-            unsupported_span_mm: 0.0,
+            unsupported_span_mm: unsupported_span,
             collision_margin_mm: if collision_margin.is_finite() {
                 collision_margin
             } else {

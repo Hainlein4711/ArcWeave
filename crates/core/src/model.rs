@@ -745,6 +745,154 @@ pub fn builtin_machine_presets() -> Vec<MachineProfile> {
                 notes: Some("Minimal clean-room RepRapFirmware preset.".to_string()),
             },
         },
+        MachineProfile {
+            schema_version: SCHEMA_VERSION.to_string(),
+            id: "generic-dual-corexy".to_string(),
+            name: "Generic Dual-Extruder CoreXY (300x300x300)".to_string(),
+            kinematics: Kinematics::Corexy,
+            origin: Origin::FrontLeft,
+            build_volume: BuildVolume::Box {
+                x_mm: 300.0,
+                y_mm: 300.0,
+                z_mm: 300.0,
+                safe_margin_xy_mm: 3.0,
+            },
+            extruders: vec![
+                ExtruderSpec {
+                    tool_id: 0,
+                    label: Some("Left Extruder (0.4 mm)".to_string()),
+                    nozzle_diameter_mm: 0.4,
+                    filament_diameter_mm: 1.75,
+                    offset_mm: Some(Vec3Offset {
+                        x: 0.0,
+                        y: 0.0,
+                        z: 0.0,
+                    }),
+                    max_temp_c: 310.0,
+                    max_volumetric_flow_mm3_s: 14.0,
+                    retract_default: Some(RetractSpec {
+                        length_mm: 0.8,
+                        speed_mm_s: 35.0,
+                        z_hop_mm: 0.5,
+                    }),
+                    head_envelope: HeadEnvelope::LayeredPolygon {
+                        slices: vec![
+                            PolygonSlice {
+                                z_above_tip_mm: 1.0,
+                                polygon_xy_mm: vec![
+                                    [-2.0, -2.0],
+                                    [2.0, -2.0],
+                                    [2.0, 2.0],
+                                    [-2.0, 2.0],
+                                ],
+                            },
+                            PolygonSlice {
+                                z_above_tip_mm: 8.0,
+                                polygon_xy_mm: vec![
+                                    [-12.0, -14.0],
+                                    [36.0, -14.0],
+                                    [36.0, 14.0],
+                                    [-12.0, 14.0],
+                                ],
+                            },
+                        ],
+                    },
+                },
+                ExtruderSpec {
+                    tool_id: 1,
+                    label: Some("Right Extruder (0.8 mm)".to_string()),
+                    nozzle_diameter_mm: 0.8,
+                    filament_diameter_mm: 1.75,
+                    offset_mm: Some(Vec3Offset {
+                        x: 24.0,
+                        y: 0.0,
+                        z: 0.0,
+                    }),
+                    max_temp_c: 310.0,
+                    max_volumetric_flow_mm3_s: 20.0,
+                    retract_default: Some(RetractSpec {
+                        length_mm: 1.2,
+                        speed_mm_s: 35.0,
+                        z_hop_mm: 0.5,
+                    }),
+                    head_envelope: HeadEnvelope::LayeredPolygon {
+                        slices: vec![
+                            PolygonSlice {
+                                z_above_tip_mm: 1.0,
+                                polygon_xy_mm: vec![
+                                    [-2.5, -2.5],
+                                    [2.5, -2.5],
+                                    [2.5, 2.5],
+                                    [-2.5, 2.5],
+                                ],
+                            },
+                            PolygonSlice {
+                                z_above_tip_mm: 8.0,
+                                polygon_xy_mm: vec![
+                                    [-36.0, -14.0],
+                                    [12.0, -14.0],
+                                    [12.0, 14.0],
+                                    [-36.0, 14.0],
+                                ],
+                            },
+                        ],
+                    },
+                },
+            ],
+            bed: BedSpec {
+                heated: true,
+                max_temp_c: 120.0,
+                plate_types: Some(vec!["textured".to_string(), "smooth".to_string()]),
+            },
+            chamber: Some(ChamberSpec {
+                heated: true,
+                max_temp_c: 65.0,
+            }),
+            fans: FanConfig {
+                part: FanChannel {
+                    index: 0,
+                    scale: FanScale::Pwm255,
+                },
+                aux: Some(FanChannel {
+                    index: 2,
+                    scale: FanScale::Pwm255,
+                }),
+                exhaust: None,
+            },
+            motion_limits: Some(MotionLimits {
+                max_speed_xy_mm_s: Some(350.0),
+                max_speed_z_mm_s: Some(20.0),
+                max_accel_xy_mm_s2: Some(12000.0),
+                max_accel_z_mm_s2: Some(500.0),
+                supports_arc_g2_g3: true,
+            }),
+            dialect: FirmwareDialect::Klipper,
+            templates: LifecycleTemplates {
+                start_gcode: concat!(
+                    "; ArcWeave generic dual-extruder CoreXY start\n",
+                    "PRINT_START EXTRUDER_TEMP={{nozzle_temp}} BED_TEMP={{bed_temp}} CHAMBER_TEMP={{chamber_temp}}\n",
+                    "G90\n",
+                    "M83\n"
+                ).to_string(),
+                end_gcode: concat!(
+                    "; ArcWeave generic dual-extruder CoreXY end\n",
+                    "G91\n",
+                    "G1 E-1.0 F1800\n",
+                    "G90\n",
+                    "G1 Z{{park_z}} F600\n",
+                    "PRINT_END\n"
+                ).to_string(),
+                layer_change_gcode: "; LAYER {{layer_index}}".to_string(),
+                tool_change_gcode: "T{{tool_id}}".to_string(),
+                container_metadata: None,
+            },
+            provenance: Provenance {
+                source_kind: SourceKind::BuiltinMinimal,
+                source_format: Some(SourceFormat::Manual),
+                imported_at: None,
+                notes: Some("Minimal clean-room dual-extruder CoreXY preset with asymmetric head envelopes.".to_string()),
+            },
+        },
     ]
 }
 

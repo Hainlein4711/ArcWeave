@@ -1,12 +1,16 @@
 pub mod error;
+pub mod glb;
 pub mod importer;
+pub mod postprocess;
 pub mod stl;
 pub mod threemf;
 pub mod writer;
 pub mod zip_io;
 
 pub use error::FormatError;
+pub use glb::GlbMeshExporter;
 pub use importer::{ImportedProfile, ProfileImporter, UniversalProfileImporter};
+pub use postprocess::{PostProcessSummary, postprocess_gcode};
 pub use stl::{MeshExportOptions, MeshExporter, StlMeshExporter};
 pub use threemf::{ContainerPacker, Gcode3mfPacker};
 pub use writer::{DialectWriter, GenericDialectWriter};
@@ -124,5 +128,76 @@ PRINT_END
         let tri_count = u32::from_le_bytes([stl[80], stl[81], stl[82], stl[83]]) as usize;
         assert!(tri_count > 100);
         assert_eq!(stl.len(), 84 + tri_count * 50);
+    }
+
+    #[test]
+    fn glb_mesh_export_produces_valid_gltf2_container() {
+        let (_, _, ir) = sample_ir();
+        let glb = GlbMeshExporter
+            .export_mesh(&ir, &MeshExportOptions::default())
+            .unwrap();
+        assert!(glb.len() > 20);
+        assert_eq!(&glb[0..4], b"glTF");
+        assert_eq!(u32::from_le_bytes([glb[4], glb[5], glb[6], glb[7]]), 2);
+        let declared_len = u32::from_le_bytes([glb[8], glb[9], glb[10], glb[11]]) as usize;
+        assert_eq!(declared_len, glb.len());
+
+        let json_len = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+        let json_chunk = &glb[20..20 + json_len];
+        let parsed: serde_json::Value = serde_json::from_slice(json_chunk).unwrap();
+        assert_eq!(parsed["asset"]["version"], "2.0");
+        assert!(parsed["meshes"][0]["primitives"][0]["attributes"]["COLOR_0"].is_number());
+    }
+
+    #[test]
+    fn multitool_gcode_emits_tool_change_and_postprocess_splices_cleanly() {
+        let machine = find_machine_preset("generic-dual-corexy").unwrap();
+        let mats = vec![
+            find_material_preset("petg").unwrap(),
+            find_material_preset("pla").unwrap(),
+        ];
+        let mut params = BTreeMap::new();
+        params.insert("height_mm".into(), json!(12.0));
+        params.insert("bottom_layers".into(), json!(1));
+        params.insert("fields_per_rev".into(), json!(8));
+        let spec = ProjectSpec {
+            schema_version: SCHEMA_VERSION.into(),
+            project_name: Some("Dual".into()),
+            generator_id: "strand-wall".into(),
+            params,
+            geometry_inputs: None,
+            machine_profile_id: machine.id.clone(),
+            plate_type: None,
+            tool_assignments: vec![
+                ToolAssignment {
+                    tool_id: 0,
+                    material_profile_id: "petg".into(),
+                    temp_offset_c: 0.0,
+                    flow_multiplier: 1.0,
+                },
+                ToolAssignment {
+                    tool_id: 1,
+                    material_profile_id: "pla".into(),
+                    temp_offset_c: 0.0,
+                    flow_multiplier: 1.0,
+                },
+            ],
+            output_target: OutputTarget::Gcode,
+            safety: SafetyOptions::default(),
+        };
+        let ir = run_pipeline(&spec, &machine, &mats).unwrap();
+        let gcode = GenericDialectWriter::for_machine(&machine)
+            .write_gcode(&ir, &machine, &mats)
+            .unwrap();
+        let gcode_str = String::from_utf8(gcode).unwrap();
+        assert!(gcode_str.contains("\nT1\n"));
+
+        let base_slicer_gcode = "G28\nG1 X10 Y10 Z0.2 F1800\nG1 X50 Y10 Z0.2 E2.0\nG1 X50 Y50 Z4.0 E2.0\nM84\n";
+        let (pp_bytes, summary) =
+            postprocess_gcode(base_slicer_gcode.as_bytes(), Some(&ir), Some(&machine), &mats).unwrap();
+        let pp_str = String::from_utf8(pp_bytes).unwrap();
+        assert_eq!(summary.extrude_moves, 2);
+        assert!(pp_str.contains("ARCWEAVE POST-PROCESS REPORT"));
+        assert!(pp_str.contains("ARCWEAVE NON-PLANAR CROWN SPLICE"));
     }
 }

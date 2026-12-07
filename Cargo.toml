@@ -7,6 +7,8 @@ members = [
     "crates/adapter-solidcraft-common",
     "crates/adapter-solidcraft",
     "crates/adapter-solidcraft-export",
+    "crates/adapter-wasm",
+    "crates/adapter-ffi",
     "crates/xtask",
 ]
 
@@ -28,6 +30,7 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 crc32fast = "1"
 wit-bindgen = { version = "0.57", default-features = false, features = ["macros", "realloc", "std", "bitflags"] }
 wit-component = "0.254"
+wasm-bindgen = "0.2"
 
 [profile.release]
 opt-level = "s"

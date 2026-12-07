@@ -18,7 +18,7 @@
             "generator": {
               "type": "string",
               "title": "Generator",
-              "enum": ["nonplanar-vase", "strand-calib"],
+              "enum": ["nonplanar-vase", "strand-wall", "strand-calib"],
               "default": "nonplanar-vase"
             },
             "machine_preset": {
@@ -28,14 +28,25 @@
             },
             "material_preset": {
               "type": "string",
-              "title": "Material",
+              "title": "Primary Material (Tool 0)",
               "enum": ["pla", "petg", "tpu", "abs", "asa"],
               "default": "pla"
+            },
+            "secondary_material_preset": {
+              "type": "string",
+              "title": "Secondary Material (Tool 1, Dual-Extruder)",
+              "enum": ["", "pla", "petg", "tpu", "abs", "asa"],
+              "default": ""
             },
             "use_design_dimensions": {
               "type": "boolean",
               "title": "Derive dimensions from SolidCraft bodies",
               "default": false
+            },
+            "svg_outline": {
+              "type": "string",
+              "title": "Optional SVG Path Outline (d=...)",
+              "default": ""
             },
             "height_mm": {
               "type": "number",
@@ -90,6 +101,20 @@
               "minimum": -720,
               "maximum": 720
             },
+            "rounds": {
+              "type": "integer",
+              "title": "Strand Wall Rounds",
+              "default": 2,
+              "minimum": 1,
+              "maximum": 3
+            },
+            "fields_per_rev": {
+              "type": "integer",
+              "title": "Strand Fields per Revolution",
+              "default": 12,
+              "minimum": 4,
+              "maximum": 48
+            },
             "layer_height_mm": {
               "type": "number",
               "title": "Layer Height",
@@ -120,6 +145,13 @@
               "default": 2,
               "minimum": 0,
               "maximum": 10
+            },
+            "segments_per_rev": {
+              "type": "integer",
+              "title": "Segments per Revolution",
+              "default": 96,
+              "minimum": 24,
+              "maximum": 360
             }
           }
         },

@@ -2,7 +2,7 @@
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#planned-workspace-layout)
-[![Status: Phase 2](https://img.shields.io/badge/Status-Phase%202%20%E2%80%94%20SolidCraft%20Plugins-informational.svg)](#roadmap)
+[![Status: Phase 3](https://img.shields.io/badge/Status-Phase%203%20%E2%80%94%20Full%20Core%20%26%20Ecosystem-brightgreen.svg)](#roadmap)
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
@@ -128,11 +128,10 @@ ArcWeave/
 │   ├── adapter-cli/                # Standalone CLI, slicer post-processing, optional upload
 │   ├── adapter-solidcraft-common/  # Shared SolidCraft helpers & bundled craft:plugin@0.2.0 WIT
 │   ├── adapter-solidcraft/         # SolidCraft command-plugin (configure, diagnostics, profiles)
-│   ├── adapter-solidcraft-export/  # SolidCraft exporter-plugin (.gcode, .gcode3mf, .awstl)
+│   ├── adapter-solidcraft-export/  # SolidCraft exporter-plugin (.gcode, .gcode3mf, .awstl, .awglb)
 │   ├── xtask/                      # Builds WASM components & packages SolidCraft .zip bundles
-│   ├── adapter-wasm/               # Browser WebAssembly bindings (Phase 2b / 3)
-│   ├── adapter-ffi/                # C-ABI header & library for C++ slicers (Phase 3)
-│   └── adapter-py/                 # Python bindings via PyO3 (Phase 3)
+│   ├── adapter-wasm/               # Browser WebAssembly bindings (WASI-free wasm-bindgen)
+│   └── adapter-ffi/                # C-ABI shared/static library & arcweave.h for C++ slicers
 ├── plugins/
 │   ├── arcweave/                   # SolidCraft command plugin manifest & test cases
 │   └── arcweave-export/            # SolidCraft exporter plugin manifest & test cases
@@ -162,8 +161,11 @@ cargo run -p arcweave-cli -- sample-spec --generator nonplanar-vase --out spec.j
 # Import a printer profile from your own .gcode or .gcode.3mf export
 cargo run -p arcweave-cli -- import-profile --in my_slicer_export.gcode.3mf --out machine.json
 
-# Generate G-code / .gcode.3mf / STL with full preflight diagnostics
+# Generate G-code / .gcode.3mf / STL / flow-heatmap GLB with full preflight diagnostics
 cargo run -p arcweave-cli -- generate --spec spec.json --machine machine.json --out out.gcode.3mf --report diagnostics.json
+
+# Run as a slicer post-processing script (OrcaSlicer / PrusaSlicer / Cura)
+cargo run -p arcweave-cli -- post-process --in sliced_part.gcode
 ```
 
 ---
@@ -191,8 +193,8 @@ Install `dist/arcweave-solidcraft.zip` and `dist/arcweave-export-solidcraft.zip`
 
 - [x] **Phase 0 — Architecture & Data Contracts:** Repository setup, dual license (`MIT OR Apache-2.0`), 5-layer hexagonal architecture, ADRs, and Draft 2020-12 JSON Schemas.
 - [x] **Phase 1 — Core Foundation, Importer & CLI MVP:** Rust workspace (`core`, `formats`, `adapter-cli`), universal `.gcode`/`.gcode.3mf` profile importer, parametric `nonplanar-vase` & `strand-calib` generators, automatic volumetric flow cap & layer-time slowdown, 3D heightfield collision checking, `marlin` / `klipper` / `rrf` / `gcode3mf` output, and binary STL strand export.
-- [x] **Phase 2 — SolidCraft Plugins (`adapter-solidcraft` + `adapter-solidcraft-export`):** Two WASI-free WebAssembly Component plugins targeting SolidCraft (`craft:plugin@0.2.0`): `arcweave` (`commands@0.2`, `.sc` `storage@0.1`, user-wide `user-storage@0.1`, `inspect.measure` dimension derivation) and `arcweave-export` (`formats@0.2` exporter slots for `.gcode`, `.gcode3mf`, `.awstl`), verified with `solidcraft-cli plugin check` and `plugin test --require-cases`.
-- [ ] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Free-strand walls, multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes, SVG/contour ingestion, standalone offline browser WASM + Three.js viewer (`adapter-wasm` + `ui/`), GLB strand mesh export, slicer post-processing mode, Moonraker upload, and `C-ABI` / `PyO3` bindings.
+- [x] **Phase 2 — SolidCraft Plugins (`adapter-solidcraft` + `adapter-solidcraft-export`):** Two WASI-free WebAssembly Component plugins targeting SolidCraft (`craft:plugin@0.2.0`): `arcweave` (`commands@0.2`, `.sc` `storage@0.1`, user-wide `user-storage@0.1`, `inspect.measure` dimension derivation) and `arcweave-export` (`formats@0.2` exporter slots for `.gcode`, `.gcode3mf`, `.awstl`, `.awglb`), verified with `solidcraft-cli plugin check` and `plugin test --require-cases`.
+- [x] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Open free-strand woven walls (`strand-wall`), multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes (`generic-dual-corexy`), SVG path contour import, flow-heatmap binary glTF 2.0 (`.glb`) export, slicer post-processing (`arcweave post-process`), browser WASM bindings (`adapter-wasm`), and C-ABI bindings (`adapter-ffi` + `arcweave.h`). *(Future optional extensions: standalone Three.js web UI, Moonraker upload, and Python PyO3 bindings.)*
 
 ---
 

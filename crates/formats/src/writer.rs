@@ -120,6 +120,10 @@ impl DialectWriter for GenericDialectWriter {
                 } else {
                     lines.push(format!("T{cur_tool}"));
                 }
+                if let Some(temp) = seg.nozzle_temp_c {
+                    cur_temp = temp;
+                    lines.push(format_temp_cmd(self.dialect, cur_tool, temp));
+                }
             }
 
             match seg.kind {
