@@ -1,30 +1,160 @@
 # ArcWeave
 
-**ArcWeave** ist eine druckerunabhängige, lizenzsaubere (**MIT OR Apache-2.0**) Engine für **non-planare 3D-Druck-Werkzeugbahnen** in Rust.
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#planned-workspace-layout)
+[![Status: Phase 0](https://img.shields.io/badge/Status-Phase%200%20%E2%80%94%20Architecture%20%26%20Schemas-informational.svg)](#roadmap)
 
-Statt ein 3D-Mesh ausschließlich in ebene Schichten zu zerlegen, beschreibt ArcWeave Bahnen direkt im dreidimensionalen Raum – Segment für Segment mit präziser Kontrolle über Querschnitt, Volumenfluss, Geschwindigkeit, Kühlung, Temperatur, Extruder (`tool_id`) und Druckkopf-Kollisionssicherheit.
+**Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
-## Leitprinzipien
+---
 
-- **100 % druckerunabhängig:** Keine fest verdrahteten Druckermodelle im Kern. Alle Maschinenfähigkeiten kommen aus generischen `MachineProfile`-Definitionen, Firmware-Dialekten (`marlin`, `klipper`, `rrf`, `gcode3mf`) und einem lizenzsauberen **Bring-Your-Own-Profile**-Importer.
-- **Clean-Room-Architektur (`MIT OR Apache-2.0`):** Vollständig neu entwickelt ohne fremden AGPL-/GPL-Code oder gebündelte Slicer-Startcodes. Einseitig kompatibel mit Open-Source-Slicern (OrcaSlicer, PrusaSlicer, Cura), Klipper/Moonraker, SolidCraft sowie kommerziellen Anwendungen.
-- **Core-First / Hexagonale Architektur:** Ein einziger I/O-freier Rust-Kern speist unterschiedliche Zielumgebungen:
-  - **SolidCraft-Plugin** (WebAssembly Component nach `craft:plugin@0.2.0`)
-  - **CLI & Post-Processing** (Standalone, Orca/Prusa Post-Processing, Klipper-Host)
-  - **Browser & Desktop** (WebAssembly + Three.js, optional Tauri)
-  - **Native Bindings** (C-ABI für C++-Slicer, `PyO3` für Python-Ökosysteme)
+## Overview
 
-## Status
+Instead of slicing a 3D mesh strictly into flat horizontal layers, **ArcWeave** generates three-dimensional toolpaths directly—segment by segment—with explicit control over:
 
-Phase 0 (Architektur & Datenverträge). Das Fundament ist definiert in:
+- **Cross-section & extrusion** (width, height, volumetric flow cap for 1.75 mm and 2.85 mm filaments)
+- **Motion & timing** (per-segment speed, automatic layer-time slowdown, retract, wipe, Z-hop)
+- **Thermal & cooling** (dynamic part/aux fan ramps, bridge & free-strand cooling, per-segment temperature)
+- **Multi-extruder support** (`tool_id` built into the intermediate representation from day one)
+- **Collision & preflight safety** (3D heightfield and customizable print-head collision envelopes)
 
-- [Architektur- & MVP-Spezifikation](docs/ARCHITECTURE.md)
-- [Schemas](schemas/):
-  - [MachineProfile Schema](schemas/machine-profile.schema.json)
-  - [MaterialProfile Schema](schemas/material-profile.schema.json)
-  - [ProjectSpec Schema](schemas/project-spec.schema.json)
-  - [ToolpathIR Schema](schemas/toolpath-ir.schema.json)
+ArcWeave is designed from the ground up as a **clean-room**, **printer-independent** engine: the core contains zero hardcoded printer models, zero third-party slicer start G-code, and zero filesystem/network I/O.
 
-## Lizenz
+---
 
-Dual-lizenziert unter [MIT](LICENSE-MIT) oder [Apache-2.0](LICENSE-APACHE), nach deiner Wahl.
+## Design Principles
+
+1. **100% Printer-Agnostic (Zero Printer Hardcoding)**
+   No crate in the core knows specific printer brands or model names. Machines are described purely by capabilities in [`MachineProfile`](schemas/machine-profile.schema.json) (kinematics, build volume, extruder offsets, head collision envelope, motion limits, fan channels, and firmware dialect).
+2. **Clean-Room & Permissively Licensed (`MIT OR Apache-2.0`)**
+   Written cleanly from scratch without any copied AGPL/GPL code or bundled third-party slicer templates. Dual-licensing under `MIT OR Apache-2.0` ensures one-way compatibility with AGPL-3.0 / GPL-3.0 ecosystems (e.g., OrcaSlicer, PrusaSlicer, Klipper/Moonraker) as well as commercial or closed-source integration.
+3. **Core-First / Hexagonal Architecture**
+   All geometry, physics, safety, and format serialization live in pure, WASI-free, I/O-free Rust libraries operating solely on structs and byte buffers (`&[u8]` / `Vec<u8>`). Hosts (CAD plugins, CLI, browser WASM, desktop apps, C++/Python bindings) are thin, replaceable adapters.
+4. **Bring-Your-Own-Profile**
+   Rather than shipping proprietary or AGPL-licensed printer start/end G-code, ArcWeave pairs minimal built-in standard templates (Marlin, Klipper, RepRapFirmware) with a local **Universal Profile Importer** that extracts machine bounds, templates, and container metadata directly from a user's own `.gcode` or `.gcode.3mf` export.
+5. **Safety & Diagnostics as First-Class Output**
+   Every generation run outputs both a compact `ToolpathIR` and a parallel `DiagnosticReport` containing preflight findings and per-segment metrics (`volumetric_flow`, `speed`, `layer_time`, `overhang_deg`, `unsupported_span`, `collision_margin`).
+
+---
+
+## Architecture Overview
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 1: HOST ADAPTERS (thin shells, no slicing or physics logic)          │
+│  • adapter-solidcraft  : WASM Component (craft:plugin@0.2.0: UI + Export)  │
+│  • adapter-cli         : Native binary (standalone, post-proc., Klipper)   │
+│  • adapter-wasm        : Browser WebAssembly bindings for Three.js UI      │
+│  • adapter-ffi (Ph. 3) : C-ABI library for C++ slicers (Orca/Prusa)        │
+│  • adapter-py  (Ph. 3) : Python bindings via PyO3 (Cura, Moonraker, tools) │
+│  • desktop     (Ph. 2+): Optional Tauri wrapper (same UI + native core)    │
+└────────────────────────────────────┬───────────────────────────────────────┘
+                                     │ ProjectSpec + MachineProfile + MaterialProfile
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 2: GEOMETRY & GENERATORS (pure Rust, no WASI, no I/O)                │
+│  • Parametric non-planar generators (spiral/vase, sinus, vortex, strands)  │
+│  • Generic calibration generators (strand, speed, temp, overhang, seam)    │
+│  • External geometry: 2D/3D contours & guide curves (SolidCraft, SVG)      │
+│  • Future (Phase 3): existing G-code ingestion for slicer post-processing  │
+└────────────────────────────────────┬───────────────────────────────────────┘
+                                     │ ToolpathIR (printer-neutral, flat, multi-tool)
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 3: PHYSICS, PLANNING & SAFETY PIPELINE (pure Rust)                   │
+│  • Extrusion physics (cross-section, 1.75 / 2.85 mm, volumetric flow cap)  │
+│  • Automatic layer-time slowdown, cooling ramps, retract / wipe / Z-hop    │
+│  • 3D heightfield + parametric/asymmetric head collision checking          │
+│  • Preflight validator & per-segment diagnostics (for 3D heatmaps)         │
+└────────────────────────────────────┬───────────────────────────────────────┘
+                                     │ ValidatedToolpath + DiagnosticReport
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 4: DIALECTS, FORMATS & PROFILE IMPORTER (byte-based, clean-room)     │
+│  • Universal Profile Importer (parses user .gcode / .gcode.3mf locally)    │
+│  • Firmware dialects: Marlin, Klipper, RepRapFirmware, 3MF G-code packer   │
+│  • Geometry exports: strand 3D mesh (STL / GLB), ToolpathIR JSON           │
+└────────────────────────────────────┬───────────────────────────────────────┘
+                                     │ Output bytes (.gcode / .gcode.3mf / .stl)
+                                     ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ LAYER 5: OPTIONAL TRANSPORT (strictly outside core & SolidCraft WASM)      │
+│  • Local file output  • Moonraker REST API  • OctoPrint  • LAN upload      │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Target Integrations
+
+| Target Ecosystem | Integration Path | Capabilities |
+| --- | --- | --- |
+| **SolidCraft** | `crates/adapter-solidcraft` (`craft:plugin@0.2.0` WASM Component) | Declarative parameter panels (`ui@0.1`, `dialog@0.1`), reading sketches/contours (`commands@0.2`), project-scoped settings in `.sc` files (`storage@0.1`), user-wide profiles (`user-storage@0.1`), live invalidation (`design@0.1`), direct export (`formats@0.2`). |
+| **Klipper / Moonraker** | `klipper` dialect + `adapter-cli` (static native binary) | Native `PRINT_START`/`PRINT_END`, `SET_VELOCITY_LIMIT`, `SET_PRESSURE_ADVANCE`, `EXCLUDE_OBJECT` support; runs on Linux/ARM hosts and integrates with Moonraker APIs in Layer 5. |
+| **OrcaSlicer / PrusaSlicer / Cura** | `.gcode.3mf` exchange, CLI post-processing, `adapter-ffi` (`C-ABI`), `adapter-py` (`PyO3`) | Immediate interoperability via user-imported `.gcode.3mf` templates; Phase 2/3 CLI post-processing hook and optional native C++/Python embedding. |
+| **Browser & Desktop** | `crates/adapter-wasm` + offline `Three.js` UI (optional Tauri app) | Zero-CDN interactive 3D toolpath viewer with segment scrubber and diagnostic heatmaps (flow, speed, layer time, overhang, collision margin). |
+
+---
+
+## Core Data Contracts (`schemas/`)
+
+All adapters and engines communicate through versioned JSON Schema (Draft 2020-12) contracts:
+
+| Contract | Schema | Purpose |
+| --- | --- | --- |
+| **MachineProfile** | [`schemas/machine-profile.schema.json`](schemas/machine-profile.schema.json) | Kinematics, coordinate origin, box/cylinder build volume, `1..N` extruders with collision envelopes, bed/chamber limits, fan channels, motion limits, firmware dialect, templates, and provenance. |
+| **MaterialProfile** | [`schemas/material-profile.schema.json`](schemas/material-profile.schema.json) | Material family, density, temperature bounds, volumetric flow limit, minimum layer time, cooling curves, and free-strand solidification parameters. |
+| **ProjectSpec** | [`schemas/project-spec.schema.json`](schemas/project-spec.schema.json) | Generator ID, parameter map, external 2D/3D contour or SVG path inputs, tool-to-material assignments, output target, and safety options. |
+| **ToolpathIR** | [`schemas/toolpath-ir.schema.json`](schemas/toolpath-ir.schema.json) | Units, tool table, flat segment array (`tool_id`, coordinates, cross-section, speed, fans, temp, role, flags), and parallel `diagnostics` (`summary`, `findings`, `segment_metrics`). |
+
+---
+
+## Planned Workspace Layout
+
+```text
+ArcWeave/
+├── LICENSE-MIT
+├── LICENSE-APACHE
+├── README.md
+├── Cargo.toml                  # Rust workspace manifest (Phase 1)
+├── schemas/                    # Versioned JSON Schemas (Phase 0)
+│   ├── machine-profile.schema.json
+│   ├── material-profile.schema.json
+│   ├── project-spec.schema.json
+│   └── toolpath-ir.schema.json
+├── crates/
+│   ├── core/                   # ToolpathIR, generators, extrusion, slowdown, collision, safety
+│   ├── formats/                # Universal profile importer, dialect writers, 3MF packer, STL/GLB
+│   ├── adapter-cli/            # Standalone CLI, slicer post-processing, optional upload
+│   ├── adapter-solidcraft/     # SolidCraft WIT component (craft:plugin@0.2.0)
+│   ├── adapter-wasm/           # Browser WebAssembly bindings (Phase 2)
+│   ├── adapter-ffi/            # C-ABI header & library for C++ slicers (Phase 3)
+│   └── adapter-py/             # Python bindings via PyO3 (Phase 3)
+├── ui/                         # Offline Three.js diagnostic & parameter UI (Phase 2)
+└── docs/
+    └── ARCHITECTURE.md         # Full architecture specification & ADRs (German)
+```
+
+---
+
+## Roadmap
+
+- [x] **Phase 0 — Architecture & Data Contracts:** Repository setup, dual license (`MIT OR Apache-2.0`), 5-layer hexagonal architecture, ADRs, and Draft 2020-12 JSON Schemas.
+- [ ] **Phase 1 — Core Foundation, Importer & CLI MVP:** Rust workspace (`core`, `formats`, `adapter-cli`), universal `.gcode`/`.gcode.3mf` profile importer, first parametric non-planar & calibration generators, automatic layer-time slowdown, collision checks, and `marlin` / `klipper` / `gcode3mf` output.
+- [ ] **Phase 2 — Interactive Host & Visual Diagnostics:** SolidCraft WASM Component plugin (`adapter-solidcraft`) and/or offline browser WASM + Three.js diagnostic viewer (`adapter-wasm` + `ui/`).
+- [ ] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Free-strand walls, multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes, SVG/contour ingestion, STL/GLB strand mesh export, slicer post-processing mode, Moonraker upload, and `C-ABI` / `PyO3` bindings.
+
+---
+
+## Documentation
+
+- [Architecture & MVP Specification](docs/ARCHITECTURE.md) *(detailed technical specification, Rust traits, SolidCraft integration details, and ADRs — currently in German)*
+
+## License
+
+Dual-licensed under either:
+
+- **MIT License** ([LICENSE-MIT](LICENSE-MIT))
+- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
+
+at your option.
