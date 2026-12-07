@@ -262,23 +262,23 @@ ArcWeave/
 
 ## 9. Phasenplan & Akzeptanzkriterien
 
-### Phase 0 – Architektur & Datenverträge *(aktueller Stand)*
+### Phase 0 – Architektur & Datenverträge *(abgeschlossen)*
 - Projektstruktur, Lizenzen (`MIT OR Apache-2.0`), Architektur-Dokument und die 4 JSON-Schemas (`MachineProfile`, `MaterialProfile`, `ProjectSpec`, `ToolpathIR`) stehen versioniert im Git.
 
-### Phase 1 – Core-Fundament, Importer & CLI-MVP
+### Phase 1 – Core-Fundament, Importer & CLI-MVP *(umgesetzt)*
 - **Umfang:** Rust-Workspace mit `core`, `formats`, `adapter-cli`;
   - Implementierung der 4 Datenmodelle & Preflight-Validierung;
   - Universal-Profil-Importer für `.gcode` und `.gcode.3mf`;
-  - 2 erste Generatoren (parametrische Non-Planar-Spirale/Sinus + generische Strang-Kalibrierung);
-  - Extrusionsphysik inkl. Volumenfluss-Cap, Layer-Time-Slowdown und Basis-Kopf-Kollisionscheck;
-  - Writer für `marlin`, `klipper` und `gcode3mf`.
-- **Akzeptanzkriterium:** Aus einer importierten Referenz-`.gcode`/`.gcode.3mf` wird per CLI deterministisch eine gültige, kollisionsgeprüfte non-planare Druckdatei erzeugt und durch Unit-/Golden-Tests verifiziert.
+  - 2 erste Generatoren (`nonplanar-vase` + generische Strang-Kalibrierung `strand-calib`);
+  - Extrusionsphysik inkl. Volumenfluss-Cap, Layer-Time-Slowdown und Basis-Kopf-Kollisionscheck (Kegel & geschichtetes Polygon);
+  - Writer für `marlin`, `klipper`, `rrf` und `.gcode.3mf` sowie Binär-STL-Strangexport.
+- **Akzeptanzkriterium:** Aus einer importierten Referenz-`.gcode`/`.gcode.3mf` wird per CLI deterministisch eine gültige, kollisionsgeprüfte non-planare Druckdatei erzeugt und durch Unit-Tests sowie `wasm32-unknown-unknown`-Check verifiziert.
 
-### Phase 2 – Visuelle Diagnose & erster interaktiver Host
-- **Umfang (Priorität je nach Entscheidung zwischen Pfad A / B):**
-  - *Pfad A (SolidCraft-Plugin):* `adapter-solidcraft` mit `ui@0.1`, `storage@0.1`, `user-storage@0.1` und `formats@0.2`-Exporter.
-  - *Pfad B (WASM + Three.js Diagnose-Vorschau):* `adapter-wasm` + offline `ui/` mit interaktiver 3D-Bahnvorschau, Segment-Slider und Heatmaps (`flow`, `speed`, `layer_time`, `overhang`, `collision_margin`).
-- **Akzeptanzkriterium:** Vollständiger interaktiver End-to-End-Workflow (Profil importieren → Parameter ändern → Diagnose prüfen → druckbare Datei exportieren).
+### Phase 2 – SolidCraft-Plugin (`adapter-solidcraft`) *(festgelegtes Ziel)*
+- **Umfang:**
+  - `crates/adapter-solidcraft` als WebAssembly Component (`craft:plugin@0.2.0`): `commands@0.2`, deklaratives Parameter-UI (`ui@0.1` / `dialog@0.1`), Speicherung der `ProjectSpec` in `.sc`-Dateien (`storage@0.1`), nutzerweite importierte Druckerprofile (`user-storage@0.1`), automatische Neuberechnung bei `design.changed` (`design@0.1`) und direkter Export-Slot (`formats@0.2` für `.gcode` / `.gcode.3mf` / `.stl`);
+  - Optionale Ergänzung in Phase 2b: `adapter-wasm` + offline `ui/` (Three.js-Diagnose-Vorschau mit Heatmaps) als eigenständiger Web-Viewer.
+- **Akzeptanzkriterium:** Vollständiger interaktiver End-to-End-Workflow direkt in SolidCraft (Kontur/Design auswählen → Profil wählen → Parameter einstellen → Diagnose prüfen → druckbare Datei exportieren).
 
 ### Phase 3 – Erweiterte Non-Planar-Modi & Slicer-/Drucker-Ökosystem
 - **Umfang:**

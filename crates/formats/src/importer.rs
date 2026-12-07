@@ -1,0 +1,335 @@
+use arcweave_core::model::{
+    BedSpec, BuildVolume, ExtruderSpec, FanChannel, FanConfig, FanScale, FirmwareDialect,
+    HeadEnvelope, Kinematics, LifecycleTemplates, MachineProfile, Origin, Provenance, RetractSpec,
+    SCHEMA_VERSION, SourceFormat, SourceKind, Vec3Offset,
+};
+
+use crate::error::FormatError;
+use crate::zip_io::read_zip;
+
+/// Result returned by a `ProfileImporter`, containing the inferred profile and review notes.
+#[derive(Debug, Clone)]
+pub struct ImportedProfile {
+    pub profile: MachineProfile,
+    pub warnings: Vec<String>,
+}
+
+/// Parses user-supplied `.gcode` or `.gcode.3mf` bytes into a printer-agnostic `MachineProfile`.
+pub trait ProfileImporter: Send + Sync {
+    fn can_import(&self, filename: &str, bytes: &[u8]) -> bool;
+    fn import_profile(&self, bytes: &[u8]) -> Result<ImportedProfile, FormatError>;
+}
+
+pub struct UniversalProfileImporter;
+
+impl ProfileImporter for UniversalProfileImporter {
+    fn can_import(&self, filename: &str, bytes: &[u8]) -> bool {
+        let lower = filename.to_ascii_lowercase();
+        lower.ends_with(".gcode")
+            || lower.ends_with(".3mf")
+            || bytes.starts_with(b"PK\x03\x04")
+            || bytes.windows(4).any(|w| w == b"G1 " || w == b"G28")
+    }
+
+    fn import_profile(&self, bytes: &[u8]) -> Result<ImportedProfile, FormatError> {
+        let is_zip = bytes.starts_with(b"PK\x03\x04");
+        let (gcode_text, source_format) = if is_zip {
+            let entries = read_zip(bytes)?;
+            let gcode_entry = entries
+                .iter()
+                .find(|e| e.name.eq_ignore_ascii_case("Metadata/plate_1.gcode"))
+                .or_else(|| {
+                    entries
+                        .iter()
+                        .find(|e| e.name.to_ascii_lowercase().ends_with(".gcode"))
+                })
+                .ok_or_else(|| {
+                    FormatError::ImportFailed("no .gcode file found inside .3mf archive".into())
+                })?;
+            (
+                String::from_utf8_lossy(&gcode_entry.data).into_owned(),
+                SourceFormat::Gcode3mf,
+            )
+        } else {
+            (
+                String::from_utf8_lossy(bytes).into_owned(),
+                SourceFormat::Gcode,
+            )
+        };
+
+        parse_gcode_into_profile(&gcode_text, source_format)
+    }
+}
+
+fn parse_gcode_into_profile(
+    gcode: &str,
+    source_format: SourceFormat,
+) -> Result<ImportedProfile, FormatError> {
+    let lines: Vec<&str> = gcode.lines().collect();
+    if lines.is_empty() {
+        return Err(FormatError::ImportFailed("empty G-code input".into()));
+    }
+
+    let mut warnings = Vec::new();
+
+    // Detect firmware dialect heuristically from commands
+    let upper = gcode.to_ascii_uppercase();
+    let dialect = if source_format == SourceFormat::Gcode3mf {
+        FirmwareDialect::Gcode3mf
+    } else if upper.contains("PRINT_START")
+        || upper.contains("SET_VELOCITY_LIMIT")
+        || upper.contains("EXCLUDE_OBJECT")
+    {
+        FirmwareDialect::Klipper
+    } else if upper.contains("M550") || upper.contains("M566") || upper.contains("M568") {
+        FirmwareDialect::Rrf
+    } else {
+        FirmwareDialect::Marlin
+    };
+
+    // Split into start / body / end using first real extrusion and final homing/turn-off region
+    let first_extrude_idx = lines
+        .iter()
+        .position(|l| is_extrusion_move(l))
+        .unwrap_or_else(|| lines.len().min(30));
+
+    let last_extrude_idx = lines
+        .iter()
+        .rposition(|l| is_extrusion_move(l))
+        .unwrap_or(first_extrude_idx);
+
+    let start_raw = lines[..first_extrude_idx].join("\n");
+    let end_raw = if last_extrude_idx + 1 < lines.len() {
+        lines[last_extrude_idx + 1..].join("\n")
+    } else {
+        "; Imported end".to_string()
+    };
+
+    // Infer nozzle & bed temperatures from start G-code to templatize them safely
+    let nozzle_temp = find_command_param(&start_raw, "M109", 'S')
+        .or_else(|| find_command_param(&start_raw, "M104", 'S'))
+        .or_else(|| find_klipper_param(&start_raw, "EXTRUDER_TEMP"))
+        .or_else(|| find_klipper_param(&start_raw, "EXTRUDER"));
+    let bed_temp = find_command_param(&start_raw, "M190", 'S')
+        .or_else(|| find_command_param(&start_raw, "M140", 'S'))
+        .or_else(|| find_klipper_param(&start_raw, "BED_TEMP"))
+        .or_else(|| find_klipper_param(&start_raw, "BED"));
+
+    let mut start_tpl = start_raw.clone();
+    if let Some(nt) = nozzle_temp {
+        start_tpl = replace_temp_value(&start_tpl, nt, "{{nozzle_temp}}");
+    } else {
+        warnings.push("Could not detect nozzle temperature in start G-code; verify {{nozzle_temp}} manually.".into());
+    }
+    if let Some(bt) = bed_temp {
+        start_tpl = replace_temp_value(&start_tpl, bt, "{{bed_temp}}");
+    } else {
+        warnings.push("Could not detect bed temperature in start G-code; verify {{bed_temp}} manually.".into());
+    }
+
+    let nozzle_diameter = detect_nozzle_diameter(&lines).unwrap_or_else(|| {
+        warnings.push("Nozzle diameter not found in comments; defaulted to 0.4 mm.".into());
+        0.4
+    });
+
+    let (x_max, y_max, z_max, min_xy) = detect_bounds(&lines);
+    let origin = if min_xy[0] < -5.0 && min_xy[1] < -5.0 {
+        Origin::Center
+    } else {
+        Origin::FrontLeft
+    };
+
+    let (bx, by, bz) = match (x_max, y_max, z_max) {
+        (Some(x), Some(y), Some(z)) => (x.max(100.0), y.max(100.0), z.max(100.0)),
+        _ => {
+            warnings.push("Build volume bounds could not be inferred completely; defaulted to 220x220x220 mm.".into());
+            (220.0, 220.0, 220.0)
+        }
+    };
+
+    let fan_scale = if dialect == FirmwareDialect::Rrf {
+        FanScale::UnitFloat
+    } else {
+        FanScale::Pwm255
+    };
+
+    let profile = MachineProfile {
+        schema_version: SCHEMA_VERSION.to_string(),
+        id: "imported-user-machine".to_string(),
+        name: "Imported User Machine Profile".to_string(),
+        kinematics: Kinematics::Cartesian,
+        origin,
+        build_volume: BuildVolume::Box {
+            x_mm: bx,
+            y_mm: by,
+            z_mm: bz,
+            safe_margin_xy_mm: 2.0,
+        },
+        extruders: vec![ExtruderSpec {
+            tool_id: 0,
+            label: Some("Imported Extruder 0".to_string()),
+            nozzle_diameter_mm: nozzle_diameter,
+            filament_diameter_mm: 1.75,
+            offset_mm: Some(Vec3Offset {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            }),
+            max_temp_c: 300.0,
+            max_volumetric_flow_mm3_s: 15.0,
+            retract_default: Some(RetractSpec {
+                length_mm: 0.8,
+                speed_mm_s: 35.0,
+                z_hop_mm: 0.4,
+            }),
+            head_envelope: HeadEnvelope::ConeCylinder {
+                nozzle_tip_radius_mm: 1.5,
+                cone_half_angle_deg: 45.0,
+                carriage_radius_mm: 18.0,
+                carriage_clearance_z_mm: 12.0,
+            },
+        }],
+        bed: BedSpec {
+            heated: bed_temp.is_some(),
+            max_temp_c: 120.0,
+            plate_types: None,
+        },
+        chamber: None,
+        fans: FanConfig {
+            part: FanChannel {
+                index: 0,
+                scale: fan_scale,
+            },
+            aux: None,
+            exhaust: None,
+        },
+        motion_limits: None,
+        dialect,
+        templates: LifecycleTemplates {
+            start_gcode: start_tpl,
+            end_gcode: end_raw,
+            layer_change_gcode: "; LAYER {{layer_index}}".to_string(),
+            tool_change_gcode: "T{{tool_id}}".to_string(),
+            container_metadata: None,
+        },
+        provenance: Provenance {
+            source_kind: SourceKind::UserImported,
+            source_format: Some(source_format),
+            imported_at: None,
+            notes: Some("Extracted locally via ArcWeave UniversalProfileImporter.".to_string()),
+        },
+    };
+
+    Ok(ImportedProfile { profile, warnings })
+}
+
+fn is_extrusion_move(line: &str) -> bool {
+    let trimmed = line.split(';').next().unwrap_or("").trim();
+    (trimmed.starts_with("G1 ") || trimmed.starts_with("G0 "))
+        && trimmed.contains(" E")
+        && (trimmed.contains(" X") || trimmed.contains(" Y"))
+}
+
+fn find_command_param(gcode: &str, cmd: &str, param: char) -> Option<i64> {
+    for line in gcode.lines() {
+        let code = line.split(';').next().unwrap_or("").trim();
+        if code.starts_with(cmd) {
+            for tok in code.split_whitespace().skip(1) {
+                if let Some(rest) = tok.strip_prefix(param)
+                    && let Ok(val) = rest.parse::<f64>()
+                    && val > 20.0
+                {
+                    return Some(val.round() as i64);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn find_klipper_param(gcode: &str, key: &str) -> Option<i64> {
+    let needle = format!("{key}=");
+    for line in gcode.lines() {
+        let upper = line.to_ascii_uppercase();
+        if let Some(pos) = upper.find(&needle) {
+            let after = &upper[pos + needle.len()..];
+            let token = after.split_whitespace().next().unwrap_or("");
+            if let Ok(val) = token.parse::<f64>()
+                && val > 20.0
+            {
+                return Some(val.round() as i64);
+            }
+        }
+    }
+    None
+}
+
+fn replace_temp_value(tpl: &str, value: i64, placeholder: &str) -> String {
+    let needle = value.to_string();
+    tpl.lines()
+        .map(|line| {
+            if line.trim_start().starts_with(';') {
+                line.to_string()
+            } else {
+                let mut out = line.to_string();
+                for prefix in ["S", "="] {
+                    let target = format!("{prefix}{needle}");
+                    let replacement = format!("{prefix}{placeholder}");
+                    if out.contains(&target) {
+                        out = out.replace(&target, &replacement);
+                    }
+                }
+                out
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn detect_nozzle_diameter(lines: &[&str]) -> Option<f64> {
+    for line in lines.iter().take(250) {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("nozzle_diameter")
+            && let Some((_, rhs)) = lower.split_once('=')
+        {
+            let token = rhs.trim().split(',').next().unwrap_or("").trim();
+            if let Ok(v) = token.parse::<f64>()
+                && (0.1..=3.0).contains(&v)
+            {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+fn detect_bounds(lines: &[&str]) -> (Option<f64>, Option<f64>, Option<f64>, [f64; 2]) {
+    let mut min_xy = [f64::INFINITY; 2];
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    let mut max_z = f64::NEG_INFINITY;
+
+    for line in lines {
+        let code = line.split(';').next().unwrap_or("").trim();
+        if code.starts_with("G1 ") || code.starts_with("G0 ") {
+            for tok in code.split_whitespace().skip(1) {
+                if let Some(v) = tok.strip_prefix('X').and_then(|s| s.parse::<f64>().ok()) {
+                    min_xy[0] = min_xy[0].min(v);
+                    max_x = max_x.max(v);
+                } else if let Some(v) = tok.strip_prefix('Y').and_then(|s| s.parse::<f64>().ok()) {
+                    min_xy[1] = min_xy[1].min(v);
+                    max_y = max_y.max(v);
+                } else if let Some(v) = tok.strip_prefix('Z').and_then(|s| s.parse::<f64>().ok()) {
+                    max_z = max_z.max(v);
+                }
+            }
+        }
+    }
+
+    (
+        max_x.is_finite().then_some((max_x + 20.0).ceil()),
+        max_y.is_finite().then_some((max_y + 20.0).ceil()),
+        max_z.is_finite().then_some((max_z + 20.0).ceil()),
+        if min_xy[0].is_finite() { min_xy } else { [0.0, 0.0] },
+    )
+}

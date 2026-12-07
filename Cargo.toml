@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/formats",
+    "crates/adapter-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Hainlein4711/ArcWeave"
+authors = ["ArcWeave Contributors"]
+
+[workspace.dependencies]
+arcweave-core = { path = "crates/core" }
+arcweave-formats = { path = "crates/formats" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+crc32fast = "1"

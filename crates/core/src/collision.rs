@@ -1,0 +1,169 @@
+use std::collections::HashMap;
+
+use crate::model::HeadEnvelope;
+
+/// Sparse 2D heightfield over XY storing the highest printed Z coordinate per cell.
+#[derive(Debug, Clone)]
+pub struct HeightField {
+    cell_size_mm: f64,
+    cells: HashMap<(i32, i32), f64>,
+}
+
+impl HeightField {
+    pub fn new(cell_size_mm: f64) -> Self {
+        Self {
+            cell_size_mm: cell_size_mm.max(0.25),
+            cells: HashMap::new(),
+        }
+    }
+
+    fn key(&self, x: f64, y: f64) -> (i32, i32) {
+        (
+            (x / self.cell_size_mm).floor() as i32,
+            (y / self.cell_size_mm).floor() as i32,
+        )
+    }
+
+    /// Records extruded material along a 3D line segment from `start` to `end`.
+    pub fn record_segment(&mut self, start: [f64; 3], end: [f64; 3], width_mm: f64) {
+        let dx = end[0] - start[0];
+        let dy = end[1] - start[1];
+        let len_xy = (dx * dx + dy * dy).sqrt();
+        let steps = ((len_xy / (self.cell_size_mm * 0.5)).ceil() as usize).max(1);
+        let radius_cells = ((width_mm * 0.5) / self.cell_size_mm).floor() as i32;
+
+        for i in 0..=steps {
+            let t = i as f64 / steps as f64;
+            let x = start[0] + dx * t;
+            let y = start[1] + dy * t;
+            let z = start[2] + (end[2] - start[2]) * t;
+            let (cx, cy) = self.key(x, y);
+            for ox in -radius_cells..=radius_cells {
+                for oy in -radius_cells..=radius_cells {
+                    let k = (cx + ox, cy + oy);
+                    let entry = self.cells.entry(k).or_insert(f64::NEG_INFINITY);
+                    if z > *entry {
+                        *entry = z;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Evaluates minimum vertical clearance (in mm) between already-deposited material
+    /// and the print head envelope positioned at `(x, y, z)`.
+    /// A negative return value indicates a collision.
+    pub fn evaluate_head_clearance(&self, x: f64, y: f64, z: f64, envelope: &HeadEnvelope) -> f64 {
+        if self.cells.is_empty() {
+            return f64::INFINITY;
+        }
+
+        let max_radius = match envelope {
+            HeadEnvelope::ConeCylinder {
+                nozzle_tip_radius_mm,
+                carriage_radius_mm,
+                ..
+            } => nozzle_tip_radius_mm.max(*carriage_radius_mm),
+            HeadEnvelope::LayeredPolygon { slices } => slices
+                .iter()
+                .flat_map(|s| s.polygon_xy_mm.iter())
+                .map(|p| (p[0] * p[0] + p[1] * p[1]).sqrt())
+                .fold(0.0_f64, f64::max),
+        };
+
+        let search_cells = (max_radius / self.cell_size_mm).ceil() as i32 + 1;
+        let (cx, cy) = self.key(x, y);
+        let mut min_clearance = f64::INFINITY;
+
+        for ix in (cx - search_cells)..=(cx + search_cells) {
+            for iy in (cy - search_cells)..=(cy + search_cells) {
+                let Some(&mat_z) = self.cells.get(&(ix, iy)) else {
+                    continue;
+                };
+                if mat_z <= z - 1e-4 {
+                    continue;
+                }
+                let cell_x = (ix as f64 + 0.5) * self.cell_size_mm;
+                let cell_y = (iy as f64 + 0.5) * self.cell_size_mm;
+                let rel_x = cell_x - x;
+                let rel_y = cell_y - y;
+                let dist_xy = (rel_x * rel_x + rel_y * rel_y).sqrt();
+
+                // Ignore the immediate active nozzle zone + grid quantization radius.
+                let tip_guard = match envelope {
+                    HeadEnvelope::ConeCylinder {
+                        nozzle_tip_radius_mm,
+                        ..
+                    } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
+                    HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 0.75,
+                };
+                if dist_xy <= tip_guard {
+                    continue;
+                }
+
+                if let Some(envelope_z) = envelope_bottom_z(rel_x, rel_y, dist_xy, envelope) {
+                    let clearance = (z + envelope_z) - mat_z;
+                    if clearance < min_clearance {
+                        min_clearance = clearance;
+                    }
+                }
+            }
+        }
+
+        min_clearance
+    }
+}
+
+fn envelope_bottom_z(rel_x: f64, rel_y: f64, dist_xy: f64, envelope: &HeadEnvelope) -> Option<f64> {
+    match envelope {
+        HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm,
+            cone_half_angle_deg,
+            carriage_radius_mm,
+            carriage_clearance_z_mm,
+        } => {
+            if dist_xy > *carriage_radius_mm {
+                return None;
+            }
+            if dist_xy <= *nozzle_tip_radius_mm {
+                return Some(0.0);
+            }
+            let tan_angle = cone_half_angle_deg.to_radians().tan().max(0.05);
+            let cone_z = (dist_xy - nozzle_tip_radius_mm) / tan_angle;
+            Some(cone_z.min(*carriage_clearance_z_mm))
+        }
+        HeadEnvelope::LayeredPolygon { slices } => {
+            let mut lowest_z: Option<f64> = None;
+            for slice in slices {
+                if point_in_polygon(rel_x, rel_y, &slice.polygon_xy_mm) {
+                    lowest_z = Some(match lowest_z {
+                        Some(prev) => prev.min(slice.z_above_tip_mm),
+                        None => slice.z_above_tip_mm,
+                    });
+                }
+            }
+            lowest_z
+        }
+    }
+}
+
+fn point_in_polygon(px: f64, py: f64, poly: &[[f64; 2]]) -> bool {
+    if poly.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let xi = poly[i][0];
+        let yi = poly[i][1];
+        let xj = poly[j][0];
+        let yj = poly[j][1];
+        let intersect = ((yi > py) != (yj > py))
+            && (px < (xj - xi) * (py - yi) / ((yj - yi).abs().max(1e-12) * (yj - yi).signum()) + xi);
+        if intersect {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}

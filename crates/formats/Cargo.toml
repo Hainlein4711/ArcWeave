@@ -1,0 +1,16 @@
+[package]
+name = "arcweave-formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Clean-room, WASI-free G-code dialects, 3MF container packer, universal profile importer, and STL mesh exporter."
+
+[dependencies]
+arcweave-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+crc32fast.workspace = true

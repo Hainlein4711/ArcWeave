@@ -2,7 +2,7 @@
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#planned-workspace-layout)
-[![Status: Phase 0](https://img.shields.io/badge/Status-Phase%200%20%E2%80%94%20Architecture%20%26%20Schemas-informational.svg)](#roadmap)
+[![Status: Phase 1](https://img.shields.io/badge/Status-Phase%201%20%E2%80%94%20Core%20%26%20CLI%20MVP-informational.svg)](#roadmap)
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
@@ -132,7 +132,32 @@ ArcWeave/
 │   └── adapter-py/             # Python bindings via PyO3 (Phase 3)
 ├── ui/                         # Offline Three.js diagnostic & parameter UI (Phase 2)
 └── docs/
-    └── ARCHITECTURE.md         # Full architecture specification & ADRs (German)
+    ├── ARCHITECTURE.md         # Full architecture specification & ADRs (German)
+    └── WEB-AND-ECOSYSTEM.md      # Website, domain, schema hosting & distribution plan (German)
+```
+
+---
+
+## Quickstart (CLI MVP)
+
+Requires Rust 2024 toolchain (`cargo` / `rustc`). All core and format crates compile natively and for `wasm32-unknown-unknown` without WASI.
+
+```sh
+# Run unit tests across the workspace
+cargo test --workspace
+
+# List built-in generators and clean-room machine/material presets
+cargo run -p arcweave-cli -- list-generators
+cargo run -p arcweave-cli -- list-presets
+
+# Generate a sample project specification
+cargo run -p arcweave-cli -- sample-spec --generator nonplanar-vase --out spec.json
+
+# Import a printer profile from your own .gcode or .gcode.3mf export
+cargo run -p arcweave-cli -- import-profile --in my_slicer_export.gcode.3mf --out machine.json
+
+# Generate G-code / .gcode.3mf / STL with full preflight diagnostics
+cargo run -p arcweave-cli -- generate --spec spec.json --machine machine.json --out out.gcode.3mf --report diagnostics.json
 ```
 
 ---
@@ -140,15 +165,16 @@ ArcWeave/
 ## Roadmap
 
 - [x] **Phase 0 — Architecture & Data Contracts:** Repository setup, dual license (`MIT OR Apache-2.0`), 5-layer hexagonal architecture, ADRs, and Draft 2020-12 JSON Schemas.
-- [ ] **Phase 1 — Core Foundation, Importer & CLI MVP:** Rust workspace (`core`, `formats`, `adapter-cli`), universal `.gcode`/`.gcode.3mf` profile importer, first parametric non-planar & calibration generators, automatic layer-time slowdown, collision checks, and `marlin` / `klipper` / `gcode3mf` output.
-- [ ] **Phase 2 — Interactive Host & Visual Diagnostics:** SolidCraft WASM Component plugin (`adapter-solidcraft`) and/or offline browser WASM + Three.js diagnostic viewer (`adapter-wasm` + `ui/`).
-- [ ] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Free-strand walls, multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes, SVG/contour ingestion, STL/GLB strand mesh export, slicer post-processing mode, Moonraker upload, and `C-ABI` / `PyO3` bindings.
+- [x] **Phase 1 — Core Foundation, Importer & CLI MVP:** Rust workspace (`core`, `formats`, `adapter-cli`), universal `.gcode`/`.gcode.3mf` profile importer, parametric `nonplanar-vase` & `strand-calib` generators, automatic volumetric flow cap & layer-time slowdown, 3D heightfield collision checking, `marlin` / `klipper` / `rrf` / `gcode3mf` output, and binary STL strand export.
+- [ ] **Phase 2 — SolidCraft Plugin (`adapter-solidcraft`):** WebAssembly Component plugin targeting SolidCraft (`craft:plugin@0.2.0`: declarative UI panels, `.sc` design storage, user-wide profile storage, live `design.changed` updates, and direct export), followed optionally by the standalone offline Three.js diagnostic viewer (`adapter-wasm` + `ui/`).
+- [ ] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Free-strand walls, multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes, SVG/contour ingestion, GLB strand mesh export, slicer post-processing mode, Moonraker upload, and `C-ABI` / `PyO3` bindings.
 
 ---
 
 ## Documentation
 
 - [Architecture & MVP Specification](docs/ARCHITECTURE.md) *(detailed technical specification, Rust traits, SolidCraft integration details, and ADRs — currently in German)*
+- [Website, Hosting & Ecosystem Linking](docs/WEB-AND-ECOSYSTEM.md) *(static site architecture, GitHub Pages vs. custom domain, schema registry, SolidCraft Workshop & crates.io distribution — currently in German)*
 
 ## License
 

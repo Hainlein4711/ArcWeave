@@ -1,0 +1,184 @@
+pub mod collision;
+pub mod error;
+pub mod generators;
+pub mod model;
+pub mod pipeline;
+pub mod traits;
+
+pub use error::CoreError;
+pub use generators::{builtin_generators, find_generator};
+pub use model::{
+    builtin_machine_presets, builtin_material_presets, find_machine_preset, find_material_preset,
+    MachineProfile, MaterialProfile, OutputTarget, ProjectSpec, SafetyOptions, SegmentFlag,
+    SegmentKind, SegmentRole, Severity, ToolAssignment, ToolpathIR, SCHEMA_VERSION,
+};
+pub use pipeline::{cross_section_area_mm2, run_pipeline};
+pub use traits::{GeneratorMetadata, ParameterField, ParameterSchema, ParameterType, PathGenerator};
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::collision::HeightField;
+    use crate::model::{HeadEnvelope, PolygonSlice};
+
+    fn sample_vase_spec() -> ProjectSpec {
+        let mut params = BTreeMap::new();
+        params.insert("height_mm".into(), json!(30.0));
+        params.insert("base_radius_mm".into(), json!(22.0));
+        params.insert("top_radius_mm".into(), json!(28.0));
+        params.insert("wave_amplitude_mm".into(), json!(1.5));
+        params.insert("wave_count".into(), json!(4));
+        params.insert("bottom_layers".into(), json!(1));
+        params.insert("speed_mm_s".into(), json!(45.0));
+
+        ProjectSpec {
+            schema_version: SCHEMA_VERSION.into(),
+            project_name: Some("Test Vase".into()),
+            generator_id: "nonplanar-vase".into(),
+            params,
+            geometry_inputs: None,
+            machine_profile_id: "generic-klipper".into(),
+            plate_type: None,
+            tool_assignments: vec![ToolAssignment {
+                tool_id: 0,
+                material_profile_id: "pla".into(),
+                temp_offset_c: 0.0,
+                flow_multiplier: 1.0,
+            }],
+            output_target: OutputTarget::Gcode,
+            safety: SafetyOptions::default(),
+        }
+    }
+
+    #[test]
+    fn nonplanar_vase_is_deterministic_and_aligned() {
+        let spec = sample_vase_spec();
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let material = find_material_preset("pla").unwrap();
+
+        let ir1 = run_pipeline(&spec, &machine, &[material.clone()]).unwrap();
+        let ir2 = run_pipeline(&spec, &machine, &[material]).unwrap();
+
+        assert_eq!(ir1, ir2);
+        assert!(ir1.diagnostics.ok, "unexpected findings: {:?}", ir1.diagnostics.findings);
+        assert_eq!(ir1.segments.len(), ir1.diagnostics.segment_metrics.len());
+        assert!(ir1.diagnostics.summary.total_filament_g > 0.5);
+    }
+
+    #[test]
+    fn flow_throttling_caps_volumetric_flow() {
+        let mut spec = sample_vase_spec();
+        spec.params.insert("speed_mm_s".into(), json!(250.0));
+        spec.tool_assignments[0].material_profile_id = "tpu".into();
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let mut material = find_material_preset("tpu").unwrap();
+        material.max_volumetric_flow_mm3_s = 3.2;
+
+        let ir = run_pipeline(&spec, &machine, &[material]).unwrap();
+        assert!(ir.diagnostics.summary.max_volumetric_flow_mm3_s <= 3.25);
+        assert!(
+            ir.segments
+                .iter()
+                .any(|s| s.flags.contains(&SegmentFlag::ThrottledFlow))
+        );
+    }
+
+    #[test]
+    fn layer_time_slowdown_slows_small_layers() {
+        let mut spec = sample_vase_spec();
+        spec.params.insert("base_radius_mm".into(), json!(6.0));
+        spec.params.insert("top_radius_mm".into(), json!(6.0));
+        spec.params.insert("bottom_layers".into(), json!(0));
+        spec.params.insert("speed_mm_s".into(), json!(80.0));
+
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let mut material = find_material_preset("pla").unwrap();
+        material.min_layer_time_s = 8.0;
+
+        let ir = run_pipeline(&spec, &machine, &[material]).unwrap();
+        assert!(
+            ir.segments
+                .iter()
+                .any(|s| s.flags.contains(&SegmentFlag::ThrottledLayerTime))
+        );
+    }
+
+    #[test]
+    fn collision_heightfield_detects_cone_and_polygon_intersections() {
+        let mut hf = HeightField::new(1.0);
+        // Build a tall obstacle at (110, 100) up to Z=20 mm
+        hf.record_segment([110.0, 95.0, 20.0], [110.0, 105.0, 20.0], 2.0);
+
+        let cone = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.5,
+            cone_half_angle_deg: 45.0,
+            carriage_radius_mm: 18.0,
+            carriage_clearance_z_mm: 12.0,
+        };
+        // Nozzle at (100, 100, 10): obstacle is 10 mm away, cone bottom at 10 mm is ~(10-1.5)=8.5 -> z+8.5=18.5 < 20 -> collision!
+        let margin_cone = hf.evaluate_head_clearance(100.0, 100.0, 10.0, &cone);
+        assert!(margin_cone < 0.0, "expected collision, got {margin_cone}");
+
+        let poly = HeadEnvelope::LayeredPolygon {
+            slices: vec![PolygonSlice {
+                z_above_tip_mm: 4.0,
+                polygon_xy_mm: vec![[5.0, -6.0], [15.0, -6.0], [15.0, 6.0], [5.0, 6.0]],
+            }],
+        };
+        let margin_poly = hf.evaluate_head_clearance(100.0, 100.0, 10.0, &poly);
+        assert!(margin_poly < 0.0, "expected asymmetric polygon collision, got {margin_poly}");
+    }
+
+    #[test]
+    fn out_of_build_volume_produces_validation_error() {
+        let mut spec = sample_vase_spec();
+        spec.params.insert("base_radius_mm".into(), json!(180.0));
+        spec.params.insert("top_radius_mm".into(), json!(180.0));
+
+        let machine = find_machine_preset("generic-marlin").unwrap();
+        let material = find_material_preset("pla").unwrap();
+        let ir = run_pipeline(&spec, &machine, &[material]).unwrap();
+
+        assert!(!ir.diagnostics.ok);
+        assert!(
+            ir.diagnostics
+                .findings
+                .iter()
+                .any(|f| f.code == "OUT_OF_BUILD_VOLUME")
+        );
+    }
+
+    #[test]
+    fn strand_calib_generates_valid_ir() {
+        let mut params = BTreeMap::new();
+        params.insert("band_count".into(), json!(3));
+        params.insert("band_height_mm".into(), json!(4.0));
+        let spec = ProjectSpec {
+            schema_version: SCHEMA_VERSION.into(),
+            project_name: None,
+            generator_id: "strand-calib".into(),
+            params,
+            geometry_inputs: None,
+            machine_profile_id: "generic-marlin".into(),
+            plate_type: None,
+            tool_assignments: vec![ToolAssignment {
+                tool_id: 0,
+                material_profile_id: "petg".into(),
+                temp_offset_c: 0.0,
+                flow_multiplier: 1.0,
+            }],
+            output_target: OutputTarget::Gcode,
+            safety: SafetyOptions::default(),
+        };
+
+        let machine = find_machine_preset("generic-marlin").unwrap();
+        let material = find_material_preset("petg").unwrap();
+        let ir = run_pipeline(&spec, &machine, &[material]).unwrap();
+        assert!(ir.diagnostics.ok);
+        assert!(ir.segments.iter().any(|s| s.role == SegmentRole::Calib));
+    }
+}
