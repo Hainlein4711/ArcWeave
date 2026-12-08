@@ -46,3 +46,63 @@ jobs:
 
       - name: Build SolidCraft WASM Component plugins
         run: cargo run -p arcweave-xtask -- build-solidcraft
+
+  solidcraft-plugin-tests:
+    name: SolidCraft plugin check & test
+    runs-on: ubuntu-latest
+    env:
+      # Pinned SolidCraft host used for `solidcraft-cli plugin check/test`.
+      # To upgrade: bump the version and update the SHA256 of solidcraft-linux-x86_64.AppImage.
+      SOLIDCRAFT_VERSION: "0.58.0"
+      SOLIDCRAFT_APPIMAGE_SHA256: "609066eea02d44907c383cb5199e246ef9a0d93b695fa5640c351df657ae084a"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build SolidCraft WASM Component plugins
+        run: cargo run -p arcweave-xtask -- build-solidcraft
+
+      - name: Cache SolidCraft host
+        id: solidcraft-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/solidcraft
+          key: solidcraft-${{ env.SOLIDCRAFT_VERSION }}-${{ env.SOLIDCRAFT_APPIMAGE_SHA256 }}
+
+      - name: Download & extract SolidCraft AppImage
+        if: steps.solidcraft-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/solidcraft
+          cd ~/solidcraft
+          curl -fsSL -o solidcraft.AppImage \
+            "https://github.com/tangency-labs/solidcraft/releases/download/v${SOLIDCRAFT_VERSION}/solidcraft-linux-x86_64.AppImage"
+          echo "${SOLIDCRAFT_APPIMAGE_SHA256}  solidcraft.AppImage" | sha256sum -c -
+          chmod +x solidcraft.AppImage
+          ./solidcraft.AppImage --appimage-extract > /dev/null
+          rm solidcraft.AppImage
+
+      - name: Put solidcraft-cli on PATH (isolated plugin data dir)
+        run: |
+          echo "$HOME/solidcraft/squashfs-root/usr/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$HOME/solidcraft/squashfs-root/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/solidcraft-data" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/solidcraft-config" >> "$GITHUB_ENV"
+
+      - name: solidcraft-cli plugin check
+        run: |
+          solidcraft-cli plugin check plugins/arcweave
+          solidcraft-cli plugin check plugins/arcweave-export
+          solidcraft-cli plugin check dist/arcweave.zip
+          solidcraft-cli plugin check dist/arcweave-export.zip
+
+      - name: solidcraft-cli plugin test --require-cases
+        run: |
+          solidcraft-cli plugin test plugins/arcweave --require-cases
+          solidcraft-cli plugin test plugins/arcweave-export --require-cases
