@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 use crate::error::CoreError;
 use crate::generators::nonplanar_vase::{
     build_tool_table, empty_ir_with_tools, enum_field, extract_outline, float_field, get_f64,
-    get_str, get_u32, int_field, plate_center, sample_radius,
+    get_str, get_u32, int_field, plate_center, sample_shaped_radius,
 };
 use crate::model::{
     MachineProfile, MaterialProfile, ProjectSpec, Segment, SegmentFlag, SegmentKind, SegmentRole,
@@ -34,6 +34,8 @@ impl PathGenerator for StrandWallGenerator {
                 float_field("base_radius_mm", "Base Radius", Some("mm"), "Dimensions", "Nominal radius at Z=0.", 8.0, 200.0, 0.5, 32.0),
                 float_field("top_radius_mm", "Top Radius", Some("mm"), "Dimensions", "Nominal radius at top.", 8.0, 200.0, 0.5, 38.0),
                 enum_field("profile_shape", "Profile Shape", "Dimensions", "Side profile interpolation curve.", &["cylinder", "taper", "bulge", "hourglass"], "bulge"),
+                enum_field("cross_section", "Cross Section", "Dimensions", "Horizontal base footprint preset (overridden if SVG/CAD outline is supplied).", &["circle", "squircle", "polygon", "flower", "oval"], "circle"),
+                int_field("section_lobes", "Sides / Petals", "Dimensions", "Corner or petal count used by polygon and flower cross sections.", 3, 12, 6),
                 float_field("row_height_mm", "Row Height", Some("mm"), "Free-Strand", "Vertical pitch per woven zigzag row.", 0.6, 6.0, 0.1, 2.0),
                 int_field("fields_per_rev", "Fields per Revolution", "Free-Strand", "Number of zigzag wave fields around circumference.", 4, 48, 12),
                 int_field("rounds", "Wall Rounds", "Free-Strand", "Concentric woven passes per row (1..3).", 1, 3, 2),
@@ -81,6 +83,8 @@ impl PathGenerator for StrandWallGenerator {
         let base_radius_mm = get_f64(&spec.params, "base_radius_mm", 32.0, 5.0, 400.0)?;
         let top_radius_mm = get_f64(&spec.params, "top_radius_mm", 38.0, 5.0, 400.0)?;
         let profile_shape = get_str(&spec.params, "profile_shape", "bulge");
+        let cross_section = get_str(&spec.params, "cross_section", "circle");
+        let section_lobes = get_u32(&spec.params, "section_lobes", 6, 3, 12)?;
         let row_height_mm = get_f64(&spec.params, "row_height_mm", 2.0, 0.4, 8.0)?;
         let fields_per_rev = get_u32(&spec.params, "fields_per_rev", 12, 4, 64)?;
         let rounds = get_u32(&spec.params, "rounds", 2, 1, 3)?;
@@ -113,12 +117,14 @@ impl PathGenerator for StrandWallGenerator {
                 base_mat.cooling.max_fan_pct
             };
             let base_w = (base_ext.nozzle_diameter_mm * 1.2).max(0.35);
-            let r_outer = sample_radius(
+            let r_outer = sample_shaped_radius(
                 0.0,
                 0.0,
                 base_radius_mm,
                 top_radius_mm,
                 profile_shape,
+                cross_section,
+                section_lobes,
                 outline_poly.as_deref(),
             ) - base_w * 0.5;
             let rings = (r_outer / base_w).max(1.0);
@@ -162,12 +168,14 @@ impl PathGenerator for StrandWallGenerator {
             for s in 1..=steps {
                 let frac = s as f64 / steps as f64;
                 let theta = frac * rings * TAU;
-                let r = sample_radius(
+                let r = sample_shaped_radius(
                     0.0,
                     theta,
                     base_radius_mm,
                     top_radius_mm,
                     profile_shape,
+                    cross_section,
+                    section_lobes,
                     outline_poly.as_deref(),
                 ) * frac;
                 segments.push(Segment {
@@ -199,12 +207,14 @@ impl PathGenerator for StrandWallGenerator {
             .unwrap_or(strand_mat.cooling.max_fan_pct);
         let strand_h = (strand_ext.nozzle_diameter_mm * 0.75).clamp(0.24, 0.65);
 
-        let r0 = sample_radius(
+        let r0 = sample_shaped_radius(
             0.0,
             0.0,
             base_radius_mm,
             top_radius_mm,
             profile_shape,
+            cross_section,
+            section_lobes,
             outline_poly.as_deref(),
         );
         if started && strand_assign.tool_id != base_assign.tool_id {
@@ -246,12 +256,14 @@ impl PathGenerator for StrandWallGenerator {
         let anchor_steps = (fields_per_rev * 2) as usize;
         for step in 1..=anchor_steps {
             let theta = (step as f64 / anchor_steps as f64) * TAU;
-            let r = sample_radius(
+            let r = sample_shaped_radius(
                 0.0,
                 theta,
                 base_radius_mm,
                 top_radius_mm,
                 profile_shape,
+                cross_section,
+                section_lobes,
                 outline_poly.as_deref(),
             );
             segments.push(Segment {
@@ -303,31 +315,37 @@ impl PathGenerator for StrandWallGenerator {
                     let theta_peak = ((field as f64 + 0.5) / fields_per_rev as f64) * TAU + row_twist;
                     let theta_foot_b = ((field + 1) as f64 / fields_per_rev as f64) * TAU + row_twist;
 
-                    let r_peak = sample_radius(
+                    let r_peak = sample_shaped_radius(
                         u_top,
                         theta_peak - u_top * twist_rad,
                         base_radius_mm,
                         top_radius_mm,
                         profile_shape,
+                        cross_section,
+                        section_lobes,
                         outline_poly.as_deref(),
                     ) + radial_offset;
-                    let r_foot_b = sample_radius(
+                    let r_foot_b = sample_shaped_radius(
                         u_base,
                         theta_foot_b - u_base * twist_rad,
                         base_radius_mm,
                         top_radius_mm,
                         profile_shape,
+                        cross_section,
+                        section_lobes,
                         outline_poly.as_deref(),
                     ) + radial_offset;
 
-                    // Optional initial landing foot on field 0 if needed
-                    if field == 0 && round_idx > 0 {
-                        let r_foot_a = sample_radius(
+                    // Anchor initial foot on new rows or extra rounds so fields never jump across a neighbor crest
+                    if field == 0 && (row > 0 || round_idx > 0) {
+                        let r_foot_a = sample_shaped_radius(
                             u_base,
                             theta_foot_a - u_base * twist_rad,
                             base_radius_mm,
                             top_radius_mm,
                             profile_shape,
+                            cross_section,
+                            section_lobes,
                             outline_poly.as_deref(),
                         ) + radial_offset;
                         segments.push(Segment {

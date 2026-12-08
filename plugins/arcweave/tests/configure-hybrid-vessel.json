@@ -1,0 +1,28 @@
+{
+  "entry": "configure",
+  "params": {
+    "generator": "hybrid-vessel",
+    "machine_preset": "generic-klipper",
+    "material_preset": "pla",
+    "height_mm": 32,
+    "base_radius_mm": 20,
+    "top_radius_mm": 22,
+    "cross_section": "squircle",
+    "transition_z_mm": 14,
+    "wave_amplitude_mm": 0.8,
+    "wave_count": 4,
+    "fields_per_rev": 12,
+    "rounds": 2,
+    "top_rim_layers": 2,
+    "bottom_layers": 1
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "ok": true,
+        "generator_id": "hybrid-vessel",
+        "machine_id": "generic-klipper"
+      }
+    }
+  }
+}

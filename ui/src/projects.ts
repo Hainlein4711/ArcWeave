@@ -8,19 +8,18 @@ export interface RelatedProject {
 }
 
 /**
- * Konfigurierbare Projekt-Links im Studio-Footer ("Weitere Projekte").
- * Sobald deine Rasur-App ihre Ziel-URL auf der VPS hat, einfach den
- * auskommentierten Eintrag unten aktivieren und Namen/URL anpassen.
+ * Configurable cross-project links in the Studio footer ("More Projects").
+ * Uncomment and customize the entry below to link your own sibling app or site.
  */
 export const RELATED_PROJECTS: RelatedProject[] = [
   // {
-  //   title: { de: "Rasur App", en: "Shave App" },
+  //   title: { de: "Mein weiteres Projekt", en: "My Other Project" },
   //   subtitle: {
-  //     de: "Weiteres Projekt — bald direkt auf dieser VPS verlinkt",
-  //     en: "Sibling project — hosted on this VPS",
+  //     de: "Eigenes Nebenprojekt — z. B. auf derselben Domain gehostet",
+  //     en: "Custom sibling project — e.g. hosted on the same domain",
   //   },
-  //   url: "https://example.com/rasur",
-  //   badge: { de: "Weiteres Projekt", en: "More" },
+  //   url: "https://example.com/my-project",
+  //   badge: { de: "Projekt", en: "Project" },
   // },
   {
     title: { de: "ArcWeave auf GitHub", en: "ArcWeave on GitHub" },

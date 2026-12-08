@@ -180,6 +180,10 @@ pub fn run_pipeline(
     let mut total_mass_g = 0.0_f64;
     let mut max_flow_seen = 0.0_f64;
     let mut min_layer_time_seen = f64::INFINITY;
+    let mut long_span_count = 0usize;
+    let mut max_long_span_mm = 0.0_f64;
+    let mut long_span_limit_mm = 0.0_f64;
+    let mut first_long_span_idx: Option<usize> = None;
 
     let mut cur_pos = [0.0_f64; 3];
 
@@ -291,17 +295,17 @@ pub fn run_pipeline(
                     if let Some(fs) = &mat.free_strand
                         && let Some(mult) = fs.max_unsupported_span_nozzle_mult
                     {
-                        let limit = ext.nozzle_diameter_mm * mult;
-                        if unsupported_span > limit * 6.0 {
-                            findings.push(DiagnosticFinding {
-                                severity: Severity::Warning,
-                                code: "UNSUPPORTED_SPAN_WARNING".to_string(),
-                                message: format!(
-                                    "free-strand segment {idx} span {:.2} mm is very long relative to {:.2} mm nozzle (coiling risk)",
-                                    unsupported_span, ext.nozzle_diameter_mm
-                                ),
-                                segment_index: Some(idx),
-                            });
+                        // Warn only when unbraced airborne spans exceed realistic bridged/cooled lengths (~12+ mm on 0.4 mm nozzle)
+                        let warn_limit = ext.nozzle_diameter_mm * mult * 24.0;
+                        if unsupported_span > warn_limit {
+                            long_span_count += 1;
+                            if unsupported_span > max_long_span_mm {
+                                max_long_span_mm = unsupported_span;
+                                long_span_limit_mm = warn_limit;
+                            }
+                            if first_long_span_idx.is_none() {
+                                first_long_span_idx = Some(idx);
+                            }
                         }
                     }
                 }
@@ -335,6 +339,17 @@ pub fn run_pipeline(
         if seg.kind != SegmentKind::LayerMark && seg.kind != SegmentKind::ToolChange {
             cur_pos = seg.end_mm;
         }
+    }
+
+    if long_span_count > 0 {
+        findings.push(DiagnosticFinding {
+            severity: Severity::Warning,
+            code: "UNSUPPORTED_SPAN_WARNING".to_string(),
+            message: format!(
+                "{long_span_count} free-strand segment(s) exceed {long_span_limit_mm:.1} mm span (max {max_long_span_mm:.2} mm) — ensure strong part cooling or increase fields_per_rev"
+            ),
+            segment_index: first_long_span_idx,
+        });
     }
 
     if min_b[0].is_infinite() {

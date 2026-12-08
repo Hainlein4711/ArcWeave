@@ -176,11 +176,13 @@ export function t(lang: Lang, key: UiKey): string {
 const DE_GENERATORS: Record<string, string> = {
   "nonplanar-vase": "Non-Planar-Vase (Spiral-Sinuswelle)",
   "strand-wall": "Freistrang-Gitterwand (Gewebte Luftstränge)",
+  "hybrid-vessel": "Hybrid-Gefäß (Geschlossener Sockel → Freistrang-Krone)",
   "strand-calib": "Freistrang-Kalibrierung (Brücken- & Tempo-Turm)",
 };
 
 const DE_GROUPS: Record<string, string> = {
-  Dimensions: "Abmessungen",
+  Dimensions: "Abmessungen & Form",
+  Hybrid: "Hybrid-Übergang",
   Extrusion: "Extrusion",
   Motion: "Bewegung & Tempo",
   Base: "Boden",
@@ -195,14 +197,20 @@ const DE_PARAM_LABELS: Record<string, string> = {
   base_radius_mm: "Basisradius",
   top_radius_mm: "Oberer Radius",
   profile_shape: "Seitenprofil",
+  cross_section: "Grundriss-Form",
+  section_lobes: "Ecken / Blütenblätter",
   layer_height_mm: "Schichthöhe",
   line_width_mm: "Linienbreite / Strangbreite",
   speed_mm_s: "Druckgeschwindigkeit",
   bottom_layers: "Feste Bodenschichten",
+  nonplanar_start_z_mm: "Non-Planar ab Höhe Z",
   wave_amplitude_mm: "Wellenamplitude (Non-Planar)",
   wave_count: "Wellen pro Umdrehung",
   twist_deg: "Gesamtdrehung",
+  flat_top_rim: "Flacher oberer Abschluss",
   segments_per_rev: "Segmente pro Umdrehung",
+  transition_z_mm: "Gitter-Übergang ab Z",
+  top_rim_layers: "Obere Abschlussringe",
   width_mm: "Turmbreite X",
   depth_mm: "Turmtiefe Y",
   band_height_mm: "Bandhöhe",
@@ -220,6 +228,11 @@ const DE_ENUM_OPTIONS: Record<string, string> = {
   taper: "Konisch",
   bulge: "Bauchig",
   hourglass: "Sanduhr",
+  circle: "Kreis",
+  squircle: "Abgerundetes Quadrat",
+  polygon: "Vieleck (Polygon)",
+  flower: "Blüte / Stern",
+  oval: "Oval",
   speed: "Geschwindigkeit",
   temp: "Temperatur",
   fan: "Bauteillüfter",
@@ -341,6 +354,30 @@ const PARAM_DESCRIPTIONS: Record<string, { de: string; en: string }> = {
   rounds: {
     de: "Anzahl konzentrisch verschränkter Durchläufe pro Gitterzeile (1–3) für stabilere, dickere Gitterwände.",
     en: "Interwoven passes per lattice row (1–3) to increase mesh cross-bracing and stiffness.",
+  },
+  cross_section: {
+    de: "Horizontaler Grundriss (Kreis, abgerundetes Quadrat, Vieleck, Blüte/Stern oder Oval). Wird bei aktiver SVG-Kontur überschrieben.",
+    en: "Horizontal footprint shape (Circle, Rounded Square, Polygon, Flower, or Oval). Overridden when an SVG path is supplied.",
+  },
+  section_lobes: {
+    de: "Anzahl der Ecken (bei Vieleck) bzw. Rippen/Blütenblätter (bei Blüte / Stern).",
+    en: "Corner count (for polygon) or petal count (for flower cross sections).",
+  },
+  nonplanar_start_z_mm: {
+    de: "Bis zu dieser Höhe (mm) druckt ArcWeave klassisch flach/planar als dichten Sockel; erst darüber blenden die 3D-Wellen weich ein.",
+    en: "Prints a flat planar wall up to this Z height before smoothly ramping in non-planar 3D waves.",
+  },
+  flat_top_rim: {
+    de: "Flacht die Wellen zum oberen Rand wieder zu einem ebenen Abschluss ab; deaktivieren für eine wellig geformte Oberkante.",
+    en: "Flattens Z-waves smoothly at the top rim; uncheck to keep a sculpted wavy upper edge.",
+  },
+  transition_z_mm: {
+    de: "Schichthöhe (mm), ab der die geschlossene untere Wand nahtlos in das offene Freistrang-Gitter übergeht.",
+    en: "Z height (mm) where the closed lower vessel transitions cleanly into the open free-strand lattice.",
+  },
+  top_rim_layers: {
+    de: "Anzahl geschlossener Verstärkungsringe ganz oben auf dem Gitter (0 = direkt mit den Gitterbögen abschließen).",
+    en: "Closed reinforcing perimeter rings printed on top of the open lattice (0 = open wave arches).",
   },
 };
 

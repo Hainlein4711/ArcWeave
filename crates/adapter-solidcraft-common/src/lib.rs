@@ -25,6 +25,12 @@ pub struct PluginParams {
     pub base_radius_mm: Option<f64>,
     pub top_radius_mm: Option<f64>,
     pub profile_shape: Option<String>,
+    pub cross_section: Option<String>,
+    pub section_lobes: Option<u32>,
+    pub nonplanar_start_z_mm: Option<f64>,
+    pub flat_top_rim: Option<bool>,
+    pub transition_z_mm: Option<f64>,
+    pub top_rim_layers: Option<u32>,
     pub wave_amplitude_mm: Option<f64>,
     pub wave_count: Option<u32>,
     pub twist_deg: Option<f64>,
@@ -271,6 +277,24 @@ pub fn build_spec_and_profiles(
     }
     if let Some(v) = &params.profile_shape {
         map.insert("profile_shape".into(), json!(v));
+    }
+    if let Some(v) = &params.cross_section {
+        map.insert("cross_section".into(), json!(v));
+    }
+    if let Some(v) = params.section_lobes {
+        map.insert("section_lobes".into(), json!(v));
+    }
+    if let Some(v) = params.nonplanar_start_z_mm {
+        map.insert("nonplanar_start_z_mm".into(), json!(v));
+    }
+    if let Some(v) = params.flat_top_rim {
+        map.insert("flat_top_rim".into(), json!(v));
+    }
+    if let Some(v) = params.transition_z_mm {
+        map.insert("transition_z_mm".into(), json!(v));
+    }
+    if let Some(v) = params.top_rim_layers {
+        map.insert("top_rim_layers".into(), json!(v));
     }
     if let Some(v) = params.wave_amplitude_mm {
         map.insert("wave_amplitude_mm".into(), json!(v));

@@ -102,6 +102,24 @@ const DEFAULT_DEMO_OVERRIDES: Record<string, Record<string, number | boolean | s
     speed_mm_s: 28,
     bottom_layers: 1,
   },
+  "hybrid-vessel": {
+    height_mm: 36,
+    base_radius_mm: 20,
+    top_radius_mm: 23,
+    cross_section: "squircle",
+    transition_z_mm: 15,
+    wave_amplitude_mm: 0.8,
+    wave_count: 4,
+    row_height_mm: 1.6,
+    fields_per_rev: 12,
+    rounds: 2,
+    top_rim_layers: 2,
+    twist_deg: 35,
+    layer_height_mm: 0.4,
+    line_width_mm: 0.65,
+    speed_mm_s: 30,
+    bottom_layers: 1,
+  },
 };
 
 function buildDefaultParams(entry: GeneratorEntry): Record<string, number | boolean | string> {

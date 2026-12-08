@@ -27,18 +27,21 @@
 
 ---
 
-## „Weiteres Projekt“-Hinweis (z. B. Rasur App) aktivieren
+## „Weitere Projekte“-Links im Footer anpassen
 
-Sobald dein anderes Projekt (z. B. die Rasur App) seine endgültige URL hat:
+Um im Studio-Footer auf eigene weitere Projekte oder Webseiten zu verlinken:
 
 1. Öffne [`ui/src/projects.ts`](../../ui/src/projects.ts).
-2. Entkommentiere den Eintrag unter `RELATED_PROJECTS` und trage Titel, Kurzbeschreibung und URL ein:
+2. Entkommentiere den Beispieleintrag unter `RELATED_PROJECTS` und trage Titel, Kurzbeschreibung und URL ein:
    ```ts
    {
-     title: "Rasur App",
-     subtitle: "Mein weiteres Projekt auf dieser VPS",
-     url: "https://rasur.deinedomain.de",
-     badge: "Weiteres Projekt",
+     title: { de: "Mein weiteres Projekt", en: "My Other Project" },
+     subtitle: {
+       de: "Eigenes Nebenprojekt auf derselben VPS",
+       en: "Sibling project hosted on this VPS",
+     },
+     url: "https://app.example.com",
+     badge: { de: "Projekt", en: "Project" },
    },
    ```
 3. Neu bauen bzw. `docker compose up -d --build` ausführen.

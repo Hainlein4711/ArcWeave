@@ -13,6 +13,7 @@
       "oneOf": [
         { "const": "nonplanar-vase", "title": "Non-Planar Vase (spiral sine wave)" },
         { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
+        { "const": "hybrid-vessel", "title": "Hybrid Vessel (solid base -> free-strand crown)" },
         { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" }
       ],
       "description": "Selects the non-planar toolpath generator stored in the SolidCraft document."
@@ -58,7 +59,7 @@
       "description": "When enabled and the open SolidCraft design has measurable bodies, derives height and radius from the combined bounding box.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
       }
     },
     "height_mm": {
@@ -71,7 +72,7 @@
       "description": "Total Z height of the generated non-planar print.",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
           { "field": "use_design_dimensions", "eq": false }
         ]
       }
@@ -86,7 +87,7 @@
       "description": "Outer radius at the build plate (Z = 0).",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
           { "field": "use_design_dimensions", "eq": false }
         ]
       }
@@ -101,7 +102,7 @@
       "description": "Outer radius at the top of the part.",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
           { "field": "use_design_dimensions", "eq": false }
         ]
       }
@@ -119,7 +120,38 @@
       "description": "Vertical radius interpolation curve from Base Radius to Top Radius.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+      }
+    },
+    "cross_section": {
+      "type": "string",
+      "title": "Cross Section Shape",
+      "default": "circle",
+      "oneOf": [
+        { "const": "circle", "title": "Circle" },
+        { "const": "squircle", "title": "Rounded Square (Squircle)" },
+        { "const": "polygon", "title": "Regular Polygon" },
+        { "const": "flower", "title": "Flower / Star Lobes" },
+        { "const": "oval", "title": "Oval" }
+      ],
+      "description": "Horizontal base footprint preset (overridden if an SVG path or sketch outline is supplied).",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+      }
+    },
+    "section_lobes": {
+      "type": "integer",
+      "title": "Sides / Petals",
+      "default": 6,
+      "minimum": 3,
+      "maximum": 12,
+      "description": "Corner or petal count used by polygon and flower cross sections.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
+          { "field": "cross_section", "in": ["polygon", "flower"] }
+        ]
       }
     },
     "svg_outline": {
@@ -129,7 +161,7 @@
       "description": "Optional SVG path 'd' attribute (in mm) replacing the circular cross-section.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
       }
     },
     "sketch_name": {
@@ -139,7 +171,21 @@
       "description": "Reads an existing SolidCraft sketch outline (e.g. Sketch1) via sketch.inspect.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+      }
+    },
+    "nonplanar_start_z_mm": {
+      "type": "number",
+      "title": "Non-Planar Start Z",
+      "x-solidcraft-section": "Wave & Twist",
+      "unit": "mm",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 300,
+      "description": "Print a flat planar lower wall up to this Z height before ramping in 3D waves.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase"]
       }
     },
     "wave_amplitude_mm": {
@@ -153,7 +199,7 @@
       "description": "Peak vertical Z-modulation amplitude along each helical turn. Checked against the nozzle head collision envelope.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "hybrid-vessel"]
       }
     },
     "wave_count": {
@@ -165,7 +211,7 @@
       "description": "Number of full sine-wave cycles per 360° turn.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "hybrid-vessel"]
       }
     },
     "twist_deg": {
@@ -178,7 +224,43 @@
       "description": "Cumulative angular rotation of waves or weave columns from bottom to top.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+      }
+    },
+    "flat_top_rim": {
+      "type": "boolean",
+      "title": "Flat Top Rim",
+      "default": true,
+      "description": "Smoothly flatten wave amplitude at the top rim (uncheck for a sculpted wavy top edge).",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase"]
+      }
+    },
+    "transition_z_mm": {
+      "type": "number",
+      "title": "Lattice Transition Z",
+      "x-solidcraft-section": "Hybrid & Strand Weave",
+      "unit": "mm",
+      "default": 18,
+      "minimum": 4,
+      "maximum": 350,
+      "description": "Z height where the closed lower wall transitions into an open free-strand lattice.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["hybrid-vessel"]
+      }
+    },
+    "top_rim_layers": {
+      "type": "integer",
+      "title": "Closed Top Rim Rings",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 4,
+      "description": "Closed reinforcing perimeter rings printed above the open lattice.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["hybrid-vessel"]
       }
     },
     "segments_per_rev": {
@@ -203,7 +285,7 @@
       "description": "Number of interwoven free-strand wall passes per row.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["strand-wall"]
+        "in": ["strand-wall", "hybrid-vessel"]
       }
     },
     "fields_per_rev": {
@@ -215,7 +297,7 @@
       "description": "Number of lattice cells around the circumference.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["strand-wall"]
+        "in": ["strand-wall", "hybrid-vessel"]
       }
     },
     "layer_height_mm": {
@@ -229,7 +311,7 @@
       "description": "Nominal vertical layer pitch used for volumetric extrusion calculation.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-calib"]
+        "in": ["nonplanar-vase", "hybrid-vessel", "strand-calib"]
       }
     },
     "line_width_mm": {
@@ -252,7 +334,7 @@
       "description": "Nominal print feedrate before automatic volumetric flow capping and minimum layer-time slowdown.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
       }
     },
     "bottom_layers": {
@@ -264,7 +346,7 @@
       "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall"]
+        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
       }
     }
   },
@@ -292,12 +374,18 @@
             "base_radius_mm": { "$ref": "#/$defs/base_radius_mm" },
             "top_radius_mm": { "$ref": "#/$defs/top_radius_mm" },
             "profile_shape": { "$ref": "#/$defs/profile_shape" },
+            "cross_section": { "$ref": "#/$defs/cross_section" },
+            "section_lobes": { "$ref": "#/$defs/section_lobes" },
             "svg_outline": { "$ref": "#/$defs/svg_outline" },
             "sketch_name": { "$ref": "#/$defs/sketch_name" },
+            "nonplanar_start_z_mm": { "$ref": "#/$defs/nonplanar_start_z_mm" },
             "wave_amplitude_mm": { "$ref": "#/$defs/wave_amplitude_mm" },
             "wave_count": { "$ref": "#/$defs/wave_count" },
             "twist_deg": { "$ref": "#/$defs/twist_deg" },
+            "flat_top_rim": { "$ref": "#/$defs/flat_top_rim" },
             "segments_per_rev": { "$ref": "#/$defs/segments_per_rev" },
+            "transition_z_mm": { "$ref": "#/$defs/transition_z_mm" },
+            "top_rim_layers": { "$ref": "#/$defs/top_rim_layers" },
             "rounds": { "$ref": "#/$defs/rounds" },
             "fields_per_rev": { "$ref": "#/$defs/fields_per_rev" },
             "layer_height_mm": { "$ref": "#/$defs/layer_height_mm" },

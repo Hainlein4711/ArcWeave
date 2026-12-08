@@ -1,13 +1,13 @@
 # ArcWeave
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
-[![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#planned-workspace-layout)
-[![Status: Phase 3](https://img.shields.io/badge/Status-Phase%203%20%E2%80%94%20Full%20Core%20%26%20Ecosystem-brightgreen.svg)](#roadmap)
+[![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#workspace-layout)
+[![Status: v0.1 Experimental](https://img.shields.io/badge/Status-v0.1%20Experimental%20%28Early%20Release%29-yellow.svg)](#roadmap)
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
 > [!WARNING]
-> **Safety & Hardware Disclaimer (Use at Your Own Risk):** Non-planar and free-strand 3D toolpaths move X, Y, and Z simultaneously and can collide with the print bed, printed geometry, or gantry if your `MachineProfile`, print-head collision envelope, Z-offset, or start/end G-code are incorrect. Built-in preflight checks are best-effort aids, not a safety guarantee. Always inspect generated G-code in a previewer, supervise dry runs and initial prints, and never leave a printer unattended. All software and generated outputs are provided **"AS IS"** without warranty of any kind (`MIT OR Apache-2.0`).
+> **Early Release (`v0.1`, Experimental) — Safety & Hardware Disclaimer (Use at Your Own Risk):** ArcWeave is an early experimental release; generated non-planar and free-strand 3D toolpaths have not yet been broadly field-tested across printer kinematics and move X, Y, and Z simultaneously. Incorrect `MachineProfile` settings, print-head collision envelopes, Z-offsets, or start/end G-code can cause collisions with the print bed, printed geometry, or gantry. Built-in preflight checks are best-effort aids, not a safety guarantee. Always inspect generated G-code in a previewer, supervise dry runs and initial prints, and never leave a printer unattended. All software and generated outputs are provided **"AS IS"** without warranty of any kind (`MIT OR Apache-2.0`).
 
 ---
 

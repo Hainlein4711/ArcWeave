@@ -251,4 +251,127 @@ mod tests {
         assert!(ir.diagnostics.ok);
         assert!(ir.segments.iter().any(|s| s.role == SegmentRole::Calib));
     }
+
+    #[test]
+    fn cross_sections_and_nonplanar_start_z_work_cleanly() {
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let material = find_material_preset("pla").unwrap();
+
+        for shape in ["circle", "squircle", "polygon", "flower", "oval"] {
+            let mut params = BTreeMap::new();
+            params.insert("height_mm".into(), json!(18.0));
+            params.insert("base_radius_mm".into(), json!(20.0));
+            params.insert("top_radius_mm".into(), json!(22.0));
+            params.insert("cross_section".into(), json!(shape));
+            params.insert("section_lobes".into(), json!(6));
+            params.insert("nonplanar_start_z_mm".into(), json!(8.0));
+            params.insert("wave_amplitude_mm".into(), json!(1.2));
+            params.insert("wave_count".into(), json!(4));
+            params.insert("flat_top_rim".into(), json!(false));
+            params.insert("segments_per_rev".into(), json!(32));
+            params.insert("layer_height_mm".into(), json!(0.4));
+            params.insert("bottom_layers".into(), json!(1));
+
+            let spec = ProjectSpec {
+                schema_version: SCHEMA_VERSION.into(),
+                project_name: None,
+                generator_id: "nonplanar-vase".into(),
+                params,
+                geometry_inputs: None,
+                machine_profile_id: "generic-klipper".into(),
+                plate_type: None,
+                tool_assignments: vec![ToolAssignment {
+                    tool_id: 0,
+                    material_profile_id: "pla".into(),
+                    temp_offset_c: 0.0,
+                    flow_multiplier: 1.0,
+                }],
+                output_target: OutputTarget::Gcode,
+                safety: SafetyOptions::default(),
+            };
+
+            let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
+            assert!(
+                ir.diagnostics.ok,
+                "cross_section '{shape}' failed: {:?}",
+                ir.diagnostics.findings
+            );
+            assert!(
+                ir.segments
+                    .iter()
+                    .any(|s| s.kind == SegmentKind::Extrude && s.role == SegmentRole::Wall && s.end_mm[2] <= 8.0),
+                "expected planar lower wall below nonplanar_start_z_mm for '{shape}'"
+            );
+            assert!(
+                ir.segments
+                    .iter()
+                    .any(|s| s.kind == SegmentKind::Extrude && s.role == SegmentRole::NonPlanarWall && s.end_mm[2] > 8.0),
+                "expected nonplanar upper wall above nonplanar_start_z_mm for '{shape}'"
+            );
+        }
+    }
+
+    #[test]
+    fn hybrid_vessel_transitions_smoothly_and_summarizes_span_warnings() {
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let material = find_material_preset("pla").unwrap();
+
+        let mut params = BTreeMap::new();
+        params.insert("height_mm".into(), json!(34.0));
+        params.insert("base_radius_mm".into(), json!(20.0));
+        params.insert("top_radius_mm".into(), json!(22.0));
+        params.insert("cross_section".into(), json!("squircle"));
+        params.insert("transition_z_mm".into(), json!(14.0));
+        params.insert("wave_amplitude_mm".into(), json!(0.8));
+        params.insert("wave_count".into(), json!(4));
+        params.insert("fields_per_rev".into(), json!(12));
+        params.insert("rounds".into(), json!(2));
+        params.insert("top_rim_layers".into(), json!(2));
+        params.insert("layer_height_mm".into(), json!(0.4));
+        params.insert("bottom_layers".into(), json!(1));
+
+        let spec = ProjectSpec {
+            schema_version: SCHEMA_VERSION.into(),
+            project_name: Some("Hybrid Test".into()),
+            generator_id: "hybrid-vessel".into(),
+            params,
+            geometry_inputs: None,
+            machine_profile_id: "generic-klipper".into(),
+            plate_type: None,
+            tool_assignments: vec![ToolAssignment {
+                tool_id: 0,
+                material_profile_id: "pla".into(),
+                temp_offset_c: 0.0,
+                flow_multiplier: 1.0,
+            }],
+            output_target: OutputTarget::Gcode,
+            safety: SafetyOptions::default(),
+        };
+
+        let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
+        assert!(ir.diagnostics.ok, "unexpected findings: {:?}", ir.diagnostics.findings);
+        assert!(ir.segments.iter().any(|s| s.role == SegmentRole::Wall));
+        assert!(ir.segments.iter().any(|s| s.role == SegmentRole::FreeStrand));
+        let span_warnings: Vec<_> = ir
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "UNSUPPORTED_SPAN_WARNING")
+            .collect();
+        assert_eq!(span_warnings.len(), 0, "unexpected span warnings for dense lattice: {span_warnings:?}");
+
+        // With wide 4-field lattice on a large radius, expect exactly 1 summarized span warning.
+        let mut wide_spec = spec;
+        wide_spec.params.insert("base_radius_mm".into(), json!(36.0));
+        wide_spec.params.insert("top_radius_mm".into(), json!(36.0));
+        wide_spec.params.insert("fields_per_rev".into(), json!(4));
+        let wide_ir = run_pipeline(&wide_spec, &machine, &[material]).unwrap();
+        let wide_warnings: Vec<_> = wide_ir
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "UNSUPPORTED_SPAN_WARNING")
+            .collect();
+        assert_eq!(wide_warnings.len(), 1, "expected 1 summarized span warning, got {:?}", wide_warnings);
+    }
 }

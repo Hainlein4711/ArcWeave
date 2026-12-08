@@ -36,13 +36,17 @@ impl PathGenerator for NonPlanarVaseGenerator {
                 float_field("base_radius_mm", "Base Radius", Some("mm"), "Dimensions", "Nominal radius at Z=0.", 10.0, 200.0, 0.5, 35.0),
                 float_field("top_radius_mm", "Top Radius", Some("mm"), "Dimensions", "Nominal radius at top.", 10.0, 200.0, 0.5, 45.0),
                 enum_field("profile_shape", "Profile Shape", "Dimensions", "Side profile interpolation curve.", &["cylinder", "taper", "bulge", "hourglass"], "bulge"),
+                enum_field("cross_section", "Cross Section", "Dimensions", "Horizontal base footprint preset (overridden if SVG/CAD outline is supplied).", &["circle", "squircle", "polygon", "flower", "oval"], "circle"),
+                int_field("section_lobes", "Sides / Petals", "Dimensions", "Corner or petal count used by polygon and flower cross sections.", 3, 12, 6),
                 float_field("layer_height_mm", "Layer Height", Some("mm"), "Extrusion", "Nominal spiral pitch per revolution.", 0.08, 0.8, 0.02, 0.24),
                 float_field("line_width_mm", "Line Width", Some("mm"), "Extrusion", "Extruded wall thickness.", 0.25, 2.0, 0.05, 0.6),
                 float_field("speed_mm_s", "Print Speed", Some("mm/s"), "Motion", "Target tangential print speed.", 5.0, 300.0, 1.0, 45.0),
                 int_field("bottom_layers", "Solid Bottom Layers", "Base", "Number of spiral-filled bottom layers (0 = open).", 0, 10, 2),
+                float_field("nonplanar_start_z_mm", "Non-Planar Start Z", Some("mm"), "Non-Planar", "Print a flat planar lower wall up to this Z height before ramping in 3D waves.", 0.0, 300.0, 1.0, 0.0),
                 float_field("wave_amplitude_mm", "Non-Planar Wave Amplitude", Some("mm"), "Non-Planar", "Peak sinusoidal Z modulation amplitude (0 = planar spiral).", 0.0, 12.0, 0.1, 2.0),
                 int_field("wave_count", "Waves per Revolution", "Non-Planar", "Number of full Z wave cycles around circumference.", 1, 24, 6),
                 float_field("twist_deg", "Total Twist", Some("deg"), "Non-Planar", "Helical phase twist from bottom to top.", -720.0, 720.0, 5.0, 90.0),
+                bool_field("flat_top_rim", "Flat Top Rim", "Non-Planar", "Smoothly flatten wave amplitude at the top rim (uncheck for a sculpted wavy top edge).", true),
                 int_field("segments_per_rev", "Segments per Revolution", "Quality", "Angular discretization resolution.", 24, 360, 96),
             ],
         }
@@ -82,13 +86,17 @@ impl PathGenerator for NonPlanarVaseGenerator {
         let base_radius_mm = get_f64(&spec.params, "base_radius_mm", 35.0, 3.0, 400.0)?;
         let top_radius_mm = get_f64(&spec.params, "top_radius_mm", 45.0, 3.0, 400.0)?;
         let profile_shape = get_str(&spec.params, "profile_shape", "bulge");
+        let cross_section = get_str(&spec.params, "cross_section", "circle");
+        let section_lobes = get_u32(&spec.params, "section_lobes", 6, 3, 12)?;
         let layer_height_mm = get_f64(&spec.params, "layer_height_mm", (wall_ext.nozzle_diameter_mm * 0.6).clamp(0.12, 0.5), 0.05, 1.5)?;
         let line_width_mm = get_f64(&spec.params, "line_width_mm", (wall_ext.nozzle_diameter_mm * 1.25).clamp(0.3, 2.5), 0.15, 3.0)?;
         let speed_mm_s = get_f64(&spec.params, "speed_mm_s", 45.0, 2.0, 400.0)?;
         let bottom_layers = get_u32(&spec.params, "bottom_layers", 2, 0, 20)?;
+        let nonplanar_start_z_mm = get_f64(&spec.params, "nonplanar_start_z_mm", 0.0, 0.0, 350.0)?;
         let wave_amp_mm = get_f64(&spec.params, "wave_amplitude_mm", 2.0, 0.0, 20.0)?;
         let wave_count = get_u32(&spec.params, "wave_count", 6, 1, 64)?;
         let twist_deg = get_f64(&spec.params, "twist_deg", 90.0, -3600.0, 3600.0)?;
+        let flat_top_rim = get_bool(&spec.params, "flat_top_rim", true)?;
         let segs_per_rev = get_u32(&spec.params, "segments_per_rev", 96, 16, 720)?;
 
         let center = plate_center(machine);
@@ -106,8 +114,16 @@ impl PathGenerator for NonPlanarVaseGenerator {
         for layer_idx in 0..bottom_layers {
             let z = (layer_idx as f64 + 1.0) * layer_height_mm;
             let fan = if layer_idx < base_first_fan_off { 0.0 } else { base_fan_max };
-            let r_outer = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref())
-                - line_width_mm * 0.5;
+            let r_outer = sample_shaped_radius(
+                0.0,
+                0.0,
+                base_radius_mm,
+                top_radius_mm,
+                profile_shape,
+                cross_section,
+                section_lobes,
+                outline_poly.as_deref(),
+            ) - line_width_mm * 0.5;
             let rings = (r_outer / line_width_mm).max(1.0);
             let total_steps = (rings * segs_per_rev as f64).ceil() as usize;
 
@@ -151,7 +167,16 @@ impl PathGenerator for NonPlanarVaseGenerator {
             for step in 1..=total_steps {
                 let frac = step as f64 / total_steps as f64;
                 let theta = frac * rings * TAU;
-                let local_r = sample_radius(0.0, theta, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref()) * frac;
+                let local_r = sample_shaped_radius(
+                    0.0,
+                    theta,
+                    base_radius_mm,
+                    top_radius_mm,
+                    profile_shape,
+                    cross_section,
+                    section_lobes,
+                    outline_poly.as_deref(),
+                ) * frac;
                 let x = center[0] + local_r * theta.cos();
                 let y = center[1] + local_r * theta.sin();
                 segments.push(Segment {
@@ -180,7 +205,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
         let twist_rad = twist_deg.to_radians();
 
         if started && wall_assign.tool_id != base_assign.tool_id {
-            let r0 = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref());
+            let r0 = sample_shaped_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, cross_section, section_lobes, outline_poly.as_deref());
             segments.push(Segment {
                 kind: SegmentKind::ToolChange,
                 tool_id: wall_assign.tool_id,
@@ -199,7 +224,7 @@ impl PathGenerator for NonPlanarVaseGenerator {
         }
 
         if !started {
-            let r0 = sample_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref());
+            let r0 = sample_shaped_radius(0.0, 0.0, base_radius_mm, top_radius_mm, profile_shape, cross_section, section_lobes, outline_poly.as_deref());
             segments.push(Segment {
                 kind: SegmentKind::Travel,
                 tool_id: wall_assign.tool_id,
@@ -226,17 +251,35 @@ impl PathGenerator for NonPlanarVaseGenerator {
             let rev_idx = rev_float.floor() as u32;
             let theta = rev_float * TAU;
 
-            // Smooth ramp-in (first 15% of height) and ramp-out (top 10%) of wave amplitude
-            // so the base adheres flat and the top rim finishes smoothly.
-            let ramp_in = (u / 0.15).clamp(0.0, 1.0);
-            let ramp_out = ((1.0 - u) / 0.10).clamp(0.0, 1.0);
+            let z_nom = start_wall_z + u * wall_height;
+            let ramp_start_z = start_wall_z.max(nonplanar_start_z_mm);
+            let ramp_zone = (wall_height * 0.15).clamp(2.0, 12.0);
+            let ramp_in = if z_nom <= ramp_start_z {
+                0.0
+            } else {
+                ((z_nom - ramp_start_z) / ramp_zone).clamp(0.0, 1.0)
+            };
+            let ramp_out = if flat_top_rim {
+                ((1.0 - u) / 0.10).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             let smooth_envelope = smoothstep(ramp_in) * smoothstep(ramp_out);
 
             let phase = theta * (wave_count as f64) - u * twist_rad;
             let z_wave = wave_amp_mm * smooth_envelope * phase.sin();
-            let z = (start_wall_z + u * wall_height + z_wave).max(layer_height_mm * 0.5);
+            let z = (z_nom + z_wave).max(layer_height_mm * 0.5);
 
-            let r = sample_radius(u, theta - u * twist_rad, base_radius_mm, top_radius_mm, profile_shape, outline_poly.as_deref());
+            let r = sample_shaped_radius(
+                u,
+                theta - u * twist_rad,
+                base_radius_mm,
+                top_radius_mm,
+                profile_shape,
+                cross_section,
+                section_lobes,
+                outline_poly.as_deref(),
+            );
             let x = center[0] + r * theta.cos();
             let y = center[1] + r * theta.sin();
 
@@ -307,17 +350,45 @@ impl PathGenerator for NonPlanarVaseGenerator {
     }
 }
 
-fn smoothstep(t: f64) -> f64 {
+pub(crate) fn smoothstep(t: f64) -> f64 {
     let c = t.clamp(0.0, 1.0);
     c * c * (3.0 - 2.0 * c)
 }
 
-pub(crate) fn sample_radius(
+pub(crate) fn cross_section_factor(cross_section: &str, lobes: u32, theta: f64) -> f64 {
+    match cross_section {
+        "squircle" => {
+            let norm = (theta.cos().abs().powf(4.0) + theta.sin().abs().powf(4.0)).powf(0.25);
+            1.0 / (norm.max(0.5) * 1.12)
+        }
+        "polygon" => {
+            let n = lobes.clamp(3, 12) as f64;
+            let sector = TAU / n;
+            let local = (theta.rem_euclid(sector) - sector * 0.5).abs();
+            (sector * 0.5).cos() / local.cos().max(0.25)
+        }
+        "flower" => {
+            let n = lobes.clamp(3, 12) as f64;
+            1.0 + 0.16 * (n * theta).cos()
+        }
+        "oval" => {
+            let a = 1.24;
+            let b = 0.78;
+            (a * b) / ((b * theta.cos()).powi(2) + (a * theta.sin()).powi(2)).sqrt().max(0.25)
+        }
+        _ => 1.0,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sample_shaped_radius(
     u: f64,
     theta: f64,
     base_r: f64,
     top_r: f64,
     shape: &str,
+    cross_section: &str,
+    lobes: u32,
     outline_poly: Option<&[[f64; 3]]>,
 ) -> f64 {
     let scale = match shape {
@@ -339,7 +410,7 @@ pub(crate) fn sample_radius(
         return r_base * scale;
     }
 
-    (base_r * scale).max(2.0)
+    (base_r * scale * cross_section_factor(cross_section, lobes, theta)).max(2.0)
 }
 
 pub(crate) fn extract_outline(spec: &ProjectSpec) -> Result<Option<Vec<[f64; 3]>>, CoreError> {
@@ -543,6 +614,23 @@ pub(crate) fn enum_field(
     }
 }
 
+pub(crate) fn bool_field(
+    key: &str,
+    label: &str,
+    group: &str,
+    description: &str,
+    default: bool,
+) -> ParameterField {
+    ParameterField {
+        key: key.to_string(),
+        label: label.to_string(),
+        unit: None,
+        group: group.to_string(),
+        description: description.to_string(),
+        param_type: ParameterType::Boolean { default },
+    }
+}
+
 pub(crate) fn get_f64(
     map: &std::collections::BTreeMap<String, Value>,
     key: &str,
@@ -598,4 +686,18 @@ pub(crate) fn get_str<'a>(
     default: &'a str,
 ) -> &'a str {
     map.get(key).and_then(|v| v.as_str()).unwrap_or(default)
+}
+
+pub(crate) fn get_bool(
+    map: &std::collections::BTreeMap<String, Value>,
+    key: &str,
+    default: bool,
+) -> Result<bool, CoreError> {
+    match map.get(key) {
+        Some(v) => v.as_bool().ok_or_else(|| CoreError::InvalidParameter {
+            field: key.to_string(),
+            reason: "expected boolean".to_string(),
+        }),
+        None => Ok(default),
+    }
 }
