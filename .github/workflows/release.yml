@@ -140,11 +140,46 @@ jobs:
             cp "plugins-dist/${zip_name}" "${work_dir}/${zip_name}"
             (cd "${work_dir}" && sha256sum "${zip_name}" > SHA256SUMS.txt)
 
+            # Keep solidcraft-workshop.json on main aligned with the release version before tagging
+            # so SolidCraft Workshop's automatic ~30-minute refresh picks up new releases cleanly.
+            if gh api "repos/${repo}/contents/solidcraft-workshop.json?ref=main" > "${work_dir}/workshop-meta.json" 2>/dev/null; then
+              python3 - "${work_dir}/workshop-meta.json" "${VERSION}" "${zip_name}" "${work_dir}/workshop-put.json" <<'PY'
+import base64, json, sys
+
+meta_path, version, zip_name, out_path = sys.argv[1:]
+meta = json.load(open(meta_path, encoding="utf-8"))
+raw = base64.b64decode(meta["content"]).decode("utf-8")
+manifest = json.loads(raw)
+
+changed = False
+if manifest.get("version") != version:
+    manifest["version"] = version
+    changed = True
+for item in manifest.get("files", []):
+    if item.get("role") == "package" and item.get("asset") != zip_name:
+        item["asset"] = zip_name
+        changed = True
+
+if changed:
+    updated = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    json.dump({
+        "message": f"chore: bump solidcraft-workshop.json to v{version}",
+        "content": base64.b64encode(updated.encode("utf-8")).decode("ascii"),
+        "sha": meta["sha"],
+        "branch": "main",
+    }, open(out_path, "w", encoding="utf-8"))
+PY
+              if [[ -f "${work_dir}/workshop-put.json" ]]; then
+                gh api -X PUT "repos/${repo}/contents/solidcraft-workshop.json" --input "${work_dir}/workshop-put.json" >/dev/null
+              fi
+            fi
+
             if gh release view "${TAG}" -R "${repo}" >/dev/null 2>&1; then
               gh release upload "${TAG}" "${work_dir}/${zip_name}" "${work_dir}/SHA256SUMS.txt" -R "${repo}" --clobber
             else
               gh release create "${TAG}" "${work_dir}/${zip_name}" "${work_dir}/SHA256SUMS.txt" \
                 -R "${repo}" \
+                --target main \
                 --title "${TAG}" \
                 --notes "SolidCraft ${label} release mirror for ArcWeave ${TAG}. Source & full release notes: https://github.com/Hainlein4711/ArcWeave/releases/tag/${TAG}"
             fi
