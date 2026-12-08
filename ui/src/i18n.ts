@@ -73,6 +73,8 @@ const MESSAGES = {
     tipExportStl: "Exportiert die räumlich extrudierten Stränge als 3D-Vorschau-Mesh (.stl).",
     tipExportGlb: "Exportiert die farbige Fluss-Heatmap als interaktives glTF-2.0-3D-Modell (.glb).",
     tipExportSpec: "Speichert deine aktuelle Konfiguration als ProjectSpec-JSON für CLI oder Reproduzierbarkeit.",
+    supportBtn: "Buy me a coffee",
+    tipSupport: "Entwicklung freiwillig unterstützen (öffnet externen Link zu Buy Me a Coffee).",
   },
   en: {
     pageTitle: "ArcWeave Studio — Non-Planar 3D Toolpath Engine",
@@ -144,6 +146,8 @@ const MESSAGES = {
     tipExportStl: "Exports the extruded 3D strands as a binary STL mesh for external inspection.",
     tipExportGlb: "Exports the flow-colored 3D strands as a binary glTF 2.0 (.glb) mesh.",
     tipExportSpec: "Saves the current parameters as a ProjectSpec JSON file for the CLI or automation.",
+    supportBtn: "Buy me a coffee",
+    tipSupport: "Optionally support development (opens external Buy Me a Coffee link).",
   },
 } as const;
 

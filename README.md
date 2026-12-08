@@ -4,6 +4,7 @@
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#workspace-layout)
 [![Status: v0.1 Experimental](https://img.shields.io/badge/Status-v0.1%20Experimental%20%28Early%20Release%29-yellow.svg)](#roadmap)
 [![Live Preview: ArcWeave Studio](https://img.shields.io/badge/Live%20Preview-ArcWeave%20Studio-2ea44f.svg)](https://srv1320820.hstgr.cloud/arcweave/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/spookyger0)
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
@@ -264,6 +265,10 @@ For a detailed German walkthrough (UI workflow, design-dimension derivation, gen
 - [Website, Hosting & Ecosystem Linking](docs/WEB-AND-ECOSYSTEM.md) *(static site architecture, GitHub Pages vs. custom domain, schema registry, SolidCraft Workshop & crates.io distribution — currently in German)*
 - [Examples, SolidCraft Scenes & 3D Previews](examples/README.md) *(ready-to-open `.sc` designs, `.stl` / `.glb` / `.png` strand previews, and CLI specs)*
 - [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-Party Notice](NOTICE) · [CI Workflow](.github/workflows/ci.yml) · [Pages Workflow](.github/workflows/pages.yml)
+
+## Support
+
+ArcWeave is free and open-source (`MIT OR Apache-2.0`). If it saves you time or helps with your 3D printing projects, you can optionally support its development on [Buy Me a Coffee](https://www.buymeacoffee.com/spookyger0).
 
 ## License
 

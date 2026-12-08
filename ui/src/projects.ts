@@ -39,4 +39,13 @@ export const RELATED_PROJECTS: RelatedProject[] = [
     url: "https://github.com/Hainlein4711/ArcWeave/blob/main/docs/SOLIDCRAFT-ANLEITUNG.md",
     badge: { de: "CAD", en: "CAD" },
   },
+  {
+    title: { de: "Buy me a coffee", en: "Buy me a coffee" },
+    subtitle: {
+      de: "Entwicklung von ArcWeave freiwillig unterstützen (externer Link)",
+      en: "Optionally support ArcWeave development (external link)",
+    },
+    url: "https://www.buymeacoffee.com/spookyger0",
+    badge: { de: "Support", en: "Support" },
+  },
 ];

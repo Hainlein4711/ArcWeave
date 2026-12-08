@@ -88,6 +88,20 @@ body {
   justify-content: center;
 }
 
+.pill-coffee {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pill-coffee:hover,
+.pill-coffee:focus-visible {
+  background: rgba(251, 191, 36, 0.24);
+  border-color: rgba(251, 191, 36, 0.75);
+}
+
 .lang-switch {
   display: inline-flex;
   border: 1px solid var(--border-strong);
@@ -595,6 +609,9 @@ body {
     overflow: auto;
   }
   .topbar {
+    flex-wrap: wrap;
+  }
+  .brand {
     flex-wrap: wrap;
   }
   .safety-strip {
