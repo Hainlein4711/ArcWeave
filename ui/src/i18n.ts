@@ -8,7 +8,7 @@ const MESSAGES = {
     localPill: "100 % lokal im Browser",
     safetyPrefix: "Nutzung auf eigene Gefahr:",
     safetyText:
-      "Nicht-planare X/Y/Z-Bahnen bewegen sich gleichzeitig im Raum — G-Code vor dem Druck immer in einer Vorschau prüfen und Druckerprofil, Z-Offset & Kollisionsabstände abgleichen (AS IS).",
+      "3D-X/Y/Z-Bahnen: G-Code vor dem Druck in einer Vorschau prüfen und Profil, Z-Offset & Kollisionsabstände abgleichen (AS IS).",
     setupTitle: "Setup & Profile",
     generatorLabel: "Generator",
     machineLabel: "Druckerprofil",
@@ -79,7 +79,7 @@ const MESSAGES = {
     localPill: "100 % Local in Browser",
     safetyPrefix: "Use at Your Own Risk:",
     safetyText:
-      "Non-planar X/Y/Z toolpaths move simultaneously — always verify G-code in a previewer & match your printer profile, Z-offset, and head clearance before printing (AS IS).",
+      "3D X/Y/Z toolpaths: verify G-code in a previewer & match printer profile, Z-offset, and clearance before printing (AS IS).",
     setupTitle: "Setup & Profiles",
     generatorLabel: "Generator",
     machineLabel: "Machine Profile",
