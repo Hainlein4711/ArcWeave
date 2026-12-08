@@ -23,10 +23,11 @@ fn main() -> ExitCode {
     let cmd = args.first().map(String::as_str).unwrap_or("build-solidcraft");
     let res = match cmd {
         "build-solidcraft" => build_solidcraft(),
+        "build-wasm" => build_wasm(),
         "build-examples" => build_examples(),
         "--help" | "-h" | "help" => {
             println!(
-                "Usage:\n  cargo run -p arcweave-xtask -- build-solidcraft\n  cargo run -p arcweave-xtask -- build-examples"
+                "Usage:\n  cargo run -p arcweave-xtask -- build-solidcraft\n  cargo run -p arcweave-xtask -- build-wasm\n  cargo run -p arcweave-xtask -- build-examples"
             );
             Ok(())
         }
@@ -85,6 +86,94 @@ fn build_solidcraft() -> Result<(), String> {
     )?;
 
     Ok(())
+}
+
+fn build_wasm() -> Result<(), String> {
+    let root = workspace_root()?;
+    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let wb_cli = locate_wasm_bindgen_cli().ok_or_else(|| {
+        "wasm-bindgen CLI (version 0.2.129 matching Cargo.lock) not found; \
+         install `wasm-bindgen-cli@0.2.129` or set WASM_BINDGEN"
+            .to_string()
+    })?;
+
+    println!("Building arcweave-wasm for wasm32-unknown-unknown (--release)...");
+    let status = Command::new(cargo)
+        .current_dir(&root)
+        .args([
+            "build",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "-p",
+            "arcweave-wasm",
+        ])
+        .status()
+        .map_err(|e| format!("failed to invoke cargo: {e}"))?;
+
+    if !status.success() {
+        return Err("cargo build for arcweave-wasm failed".to_string());
+    }
+
+    let wasm_in = root
+        .join("target")
+        .join("wasm32-unknown-unknown")
+        .join("release")
+        .join("arcweave_wasm.wasm");
+    let out_dir = root.join("ui").join("src").join("wasm");
+    fs::create_dir_all(&out_dir)
+        .map_err(|e| format!("failed to create {}: {e}", out_dir.display()))?;
+
+    let bindgen_status = Command::new(&wb_cli)
+        .arg(&wasm_in)
+        .args(["--target", "web", "--out-dir"])
+        .arg(&out_dir)
+        .status()
+        .map_err(|e| format!("failed to invoke {}: {e}", wb_cli.display()))?;
+
+    if !bindgen_status.success() {
+        return Err("wasm-bindgen failed".to_string());
+    }
+
+    let wasm_out = out_dir.join("arcweave_wasm_bg.wasm");
+    let size = fs::metadata(&wasm_out)
+        .map(|m| m.len())
+        .unwrap_or_default();
+    println!(
+        "Generated browser WASM bindings in {} ({:.1} KiB)",
+        out_dir.display(),
+        size as f64 / 1024.0
+    );
+    Ok(())
+}
+
+fn locate_wasm_bindgen_cli() -> Option<PathBuf> {
+    if let Ok(custom) = env::var("WASM_BINDGEN") {
+        let path = PathBuf::from(custom);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    if Command::new("wasm-bindgen")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        return Some(PathBuf::from("wasm-bindgen"));
+    }
+    #[cfg(windows)]
+    if let Ok(profile) = env::var("USERPROFILE") {
+        let cargo_bin = PathBuf::from(profile)
+            .join(".cargo")
+            .join("bin")
+            .join("wasm-bindgen.exe");
+        if cargo_bin.is_file() {
+            return Some(cargo_bin);
+        }
+    }
+    None
 }
 
 fn package_plugin(

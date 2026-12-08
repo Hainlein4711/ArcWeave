@@ -153,7 +153,9 @@ ArcWeave/
 │   └── adapter-ffi/                # C-ABI shared/static library & arcweave.h for C++ slicers
 ├── bindings/
 │   └── python/arcweave.py          # Zero-dependency Python 3 ctypes wrapper for arcweave-ffi
-├── examples/                       # Ready-to-open SolidCraft .sc files, .stl/.glb previews & specs
+├── deploy/
+│   └── vps/                        # Static Docker + Nginx + Caddy templates for self-hosting
+├── examples/                       # Ready-to-open SolidCraft .sc files, .stl/.glb/.png previews & specs
 │   ├── README.md
 │   ├── solidcraft/
 │   ├── preview/
@@ -161,7 +163,7 @@ ArcWeave/
 ├── plugins/
 │   ├── arcweave/                   # SolidCraft command plugin manifest & test cases
 │   └── arcweave-export/            # SolidCraft exporter plugin manifest & test cases
-├── ui/                             # Optional offline Three.js diagnostic & parameter UI
+├── ui/                             # Offline-first Vite + Three.js + WASM browser studio
 └── docs/
     ├── ARCHITECTURE.md         # Full architecture specification & ADRs (German)
     ├── SOLIDCRAFT-ANLEITUNG.md # User guide for ArcWeave & ArcWeave Exporter in SolidCraft (German)
@@ -205,6 +207,18 @@ cargo build -p arcweave-ffi --release
 python bindings/python/arcweave.py
 ```
 
+### Quickstart (Browser Studio — 100 % Local WASM + Three.js)
+
+```sh
+# 1. Build browser WebAssembly bindings (requires wasm-bindgen 0.2.129 matching Cargo.lock)
+cargo run -p arcweave-xtask -- build-wasm
+
+# 2. Run locally or build static ui/dist/ bundle
+cd ui && npm install && npm run dev
+```
+
+For self-hosting the static `ui/dist/` bundle on your own VPS (Docker + Nginx/Caddy) or deploying via GitHub Pages (`.github/workflows/pages.yml`), see [`deploy/vps/README.md`](deploy/vps/README.md). Configurable cross-project footer links (e.g. to sibling projects) live in [`ui/src/projects.ts`](ui/src/projects.ts).
+
 ---
 
 ## Quickstart (SolidCraft Plugins — Phase 2)
@@ -235,7 +249,7 @@ For a detailed German walkthrough (UI workflow, design-dimension derivation, gen
 - [x] **Phase 0 — Architecture & Data Contracts:** Repository setup, dual license (`MIT OR Apache-2.0`), 5-layer hexagonal architecture, ADRs, and Draft 2020-12 JSON Schemas.
 - [x] **Phase 1 — Core Foundation, Importer & CLI MVP:** Rust workspace (`core`, `formats`, `adapter-cli`), universal `.gcode`/`.gcode.3mf` profile importer with container metadata preservation, parametric `nonplanar-vase` & `strand-calib` generators, automatic volumetric flow cap & layer-time slowdown, 3D heightfield collision checking, `marlin` / `klipper` / `rrf` / `gcode3mf` output (with `Metadata/plate_1.gcode.md5`), and binary STL strand export.
 - [x] **Phase 2 — SolidCraft Plugins (`adapter-solidcraft` + `adapter-solidcraft-export`):** Two WASI-free WebAssembly Component plugins targeting SolidCraft (`craft:plugin@0.2.0`): `arcweave` (`commands@0.2`, `.sc` `storage@0.1`, user-wide `user-storage@0.1`, `inspect.measure`, `sketch.inspect`) and `arcweave-export` (`formats@0.2` exporter slots for `.gcode`, `.gcode3mf`, `.awstl`, `.awglb`, reading saved `ARCWEAVE_SPEC_V1` hidden notes + sketch contours), verified with `solidcraft-cli plugin check` and `plugin test --require-cases`.
-- [x] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Open free-strand woven walls (`strand-wall`), multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes (`generic-dual-corexy`), SVG path contour import, flow-heatmap binary glTF 2.0 (`.glb`) export, slicer post-processing (`arcweave post-process`), direct LAN Moonraker upload (`arcweave upload-moonraker`), browser WASM bindings (`adapter-wasm`), C-ABI bindings (`adapter-ffi` + `arcweave.h`), and zero-dependency Python 3 `ctypes` bindings (`bindings/python/arcweave.py`). *(Optional future extension: standalone Three.js web UI.)*
+- [x] **Phase 3 — Advanced Non-Planar Modes & Slicer Ecosystem:** Open free-strand woven walls (`strand-wall`), multi-extruder jobs (`tool_id > 0`) with asymmetric head envelopes (`generic-dual-corexy`), SVG path contour import, flow-heatmap binary glTF 2.0 (`.glb`) export, slicer post-processing (`arcweave post-process`), direct LAN Moonraker upload (`arcweave upload-moonraker`), browser WASM bindings (`adapter-wasm`), C-ABI bindings (`adapter-ffi` + `arcweave.h`), zero-dependency Python 3 `ctypes` bindings (`bindings/python/arcweave.py`), and the standalone **ArcWeave Studio** Three.js web app (`ui/`) with VPS & GitHub Pages deployment setups.
 
 ---
 
@@ -243,9 +257,10 @@ For a detailed German walkthrough (UI workflow, design-dimension derivation, gen
 
 - [Architecture & MVP Specification](docs/ARCHITECTURE.md) *(detailed technical specification, Rust traits, SolidCraft integration details, and ADRs — currently in German)*
 - [SolidCraft User Guide](docs/SOLIDCRAFT-ANLEITUNG.md) *(German guide for configuring and exporting with the SolidCraft plugins)*
+- [Browser Studio VPS Deployment Guide](deploy/vps/README.md) *(Docker / Nginx / Caddy self-hosting templates for `ui/dist/` — German)*
 - [Website, Hosting & Ecosystem Linking](docs/WEB-AND-ECOSYSTEM.md) *(static site architecture, GitHub Pages vs. custom domain, schema registry, SolidCraft Workshop & crates.io distribution — currently in German)*
-- [Examples, SolidCraft Scenes & 3D Previews](examples/README.md) *(ready-to-open `.sc` designs, `.stl` / `.glb` strand previews, and CLI specs)*
-- [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-Party Notice](NOTICE) · [CI Workflow](.github/workflows/ci.yml)
+- [Examples, SolidCraft Scenes & 3D Previews](examples/README.md) *(ready-to-open `.sc` designs, `.stl` / `.glb` / `.png` strand previews, and CLI specs)*
+- [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-Party Notice](NOTICE) · [CI Workflow](.github/workflows/ci.yml) · [Pages Workflow](.github/workflows/pages.yml)
 
 ## License
 

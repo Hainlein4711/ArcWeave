@@ -8,6 +8,7 @@ node_modules/
 dist/
 pkg/
 out/
+ui/src/wasm/
 *.tsbuildinfo
 
 # OS & Editors

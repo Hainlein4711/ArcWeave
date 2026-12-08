@@ -1,0 +1,11 @@
+# Option A: Own subdomain (recommended)
+arcweave.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+
+# Option B: Subpath on an existing domain (Vite already uses base: "./")
+# example.com {
+# 	handle_path /arcweave/* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# }
