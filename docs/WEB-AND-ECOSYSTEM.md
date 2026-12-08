@@ -44,8 +44,10 @@ Um Nutzer aus den verschiedenen 3D-Druck-Ökosystemen sauber abzuholen, werden d
      - Fertige SolidCraft-Plugin-Pakete (`arcweave.zip` und `arcweave-export.zip` gemäß SolidCraft-`<id>.zip`-Konvention für Auto-Updates),
      - `SHA256SUMS.txt` zur Verifikation.
 2. **SolidCraft-Ökosystem:**
-   - GitHub-Topic `solidcraft-plugin` + `plugin.json` + `<id>.zip`-Release-Assets für automatische Indexierung im Community-Verzeichnis (`tharje.github.io/solidcraft-plugins`) sowie Einreichung im **SolidCraft Workshop** (`workshop.solidcraft.io`).
-   - Einheitliche Plugin-IDs (`arcweave`, `arcweave-export`), `"updates": { "github": "Hainlein4711/ArcWeave" }` und Verweis auf die Projekt-Doku.
+   - GitHub-Topic `solidcraft-plugin` + `plugin.json` + `<id>-<version>.zip`-Release-Assets im Hauptrepo (`Hainlein4711/ArcWeave`) für automatische Indexierung im Community-Verzeichnis (`tharje.github.io/solidcraft-plugins`) sowie Einreichung im **SolidCraft Workshop** (`workshop.solidcraft.io`).
+   - Zwei dedizierte Single-ZIP-Mirror-Repos für **Preferences › Plugins › Install from URL…** und `updates.github`:
+     - `Hainlein4711/arcweave-solidcraft` (`arcweave`)
+     - `Hainlein4711/arcweave-export-solidcraft` (`arcweave-export`)
 3. **Rust-Ökosystem (`crates.io` + `docs.rs`):**
    - Veröffentlichung von `arcweave-core` und `arcweave-formats` auf `crates.io` → automatische API-Doku auf `docs.rs/arcweave-core` für andere Slicer- und Toolpath-Entwickler.
 4. **Slicer- & Firmware-Communitys (Guides + Verlinkung):**

@@ -48,10 +48,20 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
 
 ### In SolidCraft installieren oder aktualisieren
 
+#### Option A — Direkt über **Install from URL…** (empfohlen)
+
+1. In SolidCraft **Preferences › Plugins › Install from URL…** öffnen.
+2. Nacheinander beide Plugin-Repositories einfügen, prüfen lassen und bestätigen:
+   - **ArcWeave (`arcweave`):** `Hainlein4711/arcweave-solidcraft` *(oder `https://github.com/Hainlein4711/arcweave-solidcraft`)*
+   - **ArcWeave Exporter (`arcweave-export`):** `Hainlein4711/arcweave-export-solidcraft` *(oder `https://github.com/Hainlein4711/arcweave-export-solidcraft`)*
+3. Beide Manifeste verweisen über `updates.github` auf diese Single-ZIP-Mirror-Repos, sodass SolidCraft (ab v0.49) künftige Updates automatisch direkt auf den Plugin-Karten anbietet.
+
+#### Option B — Manuell per `.zip`-Datei
+
 1. Lade `arcweave-<version>.zip` und `arcweave-export-<version>.zip` (z. B. `arcweave-0.1.0.zip` und `arcweave-export-0.1.0.zip`) aus den [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) herunter (oder baue sie wie oben lokal als `dist/arcweave.zip` und `dist/arcweave-export.zip`).
 2. In SolidCraft **Preferences › Plugins › Install plugin…** öffnen.
 3. Nacheinander beide ZIP-Pakete auswählen und die angezeigten Berechtigungen bestätigen.
-4. Nach einem Update überschreibt SolidCraft das Paket unter `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows) und aktualisiert die zugehörige Freigabe unter `.grants\`. Beide Manifeste enthalten `"updates": { "github": "Hainlein4711/ArcWeave" }`, sodass SolidCraft (ab v0.49) künftige Releases automatisch auf den Plugin-Karten anbietet.
+4. Nach einem Update überschreibt SolidCraft das Paket unter `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows) und aktualisiert die zugehörige Freigabe unter `.grants\`.
 
 ---
 

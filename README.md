@@ -227,7 +227,18 @@ For self-hosting the static `ui/dist/` bundle on your own VPS (Docker + Nginx/Ca
 
 ## Quickstart (SolidCraft Plugins — Phase 2)
 
-Build both WASI-free WebAssembly Components (`arcweave` + `arcweave-export`) and package installable `.zip` bundles under `dist/`:
+### 1-Click Install in SolidCraft (**Install from URL…**)
+
+Open **Preferences › Plugins › Install from URL…** in SolidCraft and install both packages by pasting:
+
+- **Command plugin (`arcweave`):** `Hainlein4711/arcweave-solidcraft` *(or `https://github.com/Hainlein4711/arcweave-solidcraft`)*
+- **Exporter plugin (`arcweave-export`):** `Hainlein4711/arcweave-export-solidcraft` *(or `https://github.com/Hainlein4711/arcweave-export-solidcraft`)*
+
+Both manifests declare their respective mirror repository in `updates.github`, so SolidCraft 0.49+ automatically offers in-app updates for new releases.
+
+### Manual `.zip` Install or Local Build
+
+Alternatively, download `arcweave-<version>.zip` and `arcweave-export-<version>.zip` from [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) (or build locally into `dist/arcweave.zip` and `dist/arcweave-export.zip`) and install both via **Preferences › Plugins › Install plugin…**:
 
 ```sh
 # Build release wasm32 components and dist/arcweave.zip + dist/arcweave-export.zip
@@ -239,8 +250,6 @@ solidcraft-cli plugin check plugins/arcweave-export
 solidcraft-cli plugin test plugins/arcweave --require-cases
 solidcraft-cli plugin test plugins/arcweave-export --require-cases
 ```
-
-Download `arcweave-<version>.zip` and `arcweave-export-<version>.zip` (e.g. `arcweave-0.1.0.zip` and `arcweave-export-0.1.0.zip`) from [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) (or use the locally built bundles `dist/arcweave.zip` and `dist/arcweave-export.zip`) and install both in SolidCraft via **Preferences › Plugins › Install plugin…**. Both manifests declare `updates.github` (`Hainlein4711/ArcWeave`), so SolidCraft 0.49+ automatically offers in-app updates for new releases.
 
 To try ArcWeave immediately, open any ready-made scene in [`examples/solidcraft/`](examples/README.md) (`demo-wave-vase.sc`, `demo-strand-wall.sc`, or `demo-strand-wall-preview.sc` with embedded 3D strands), or inspect [`examples/preview/`](examples/preview/) and regenerate via `cargo run -p arcweave-xtask -- build-examples`.
 

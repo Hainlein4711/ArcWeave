@@ -93,3 +93,47 @@ jobs:
         with:
           files: artifacts/*
           generate_release_notes: true
+
+  mirror-solidcraft-repos:
+    name: Mirror SolidCraft Install-from-URL Repos
+    needs: [build-solidcraft-plugins, publish-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: solidcraft-plugins
+          path: plugins-dist
+      - name: Publish single-ZIP releases to mirror repos
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PLUGIN_MIRROR_TOKEN }}
+        run: |
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::notice::Skipping mirror-solidcraft-repos: set repository secret PLUGIN_MIRROR_TOKEN (fine-grained PAT with Contents Read/Write on Hainlein4711/arcweave-solidcraft and Hainlein4711/arcweave-export-solidcraft) to mirror releases automatically."
+            exit 0
+          fi
+
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+
+          publish_mirror() {
+            local repo="$1"
+            local label="$2"
+            local zip_name="$3"
+            local work_dir
+            work_dir="$(mktemp -d)"
+            cp "plugins-dist/${zip_name}" "${work_dir}/${zip_name}"
+            (cd "${work_dir}" && sha256sum "${zip_name}" > SHA256SUMS.txt)
+
+            if gh release view "${TAG}" -R "${repo}" >/dev/null 2>&1; then
+              gh release upload "${TAG}" "${work_dir}/${zip_name}" "${work_dir}/SHA256SUMS.txt" -R "${repo}" --clobber
+            else
+              gh release create "${TAG}" "${work_dir}/${zip_name}" "${work_dir}/SHA256SUMS.txt" \
+                -R "${repo}" \
+                --title "${TAG}" \
+                --notes "SolidCraft ${label} release mirror for ArcWeave ${TAG}. Source & full release notes: https://github.com/Hainlein4711/ArcWeave/releases/tag/${TAG}"
+            fi
+          }
+
+          publish_mirror "Hainlein4711/arcweave-solidcraft" "command plugin" "arcweave-${VERSION}.zip"
+          publish_mirror "Hainlein4711/arcweave-export-solidcraft" "exporter plugin" "arcweave-export-${VERSION}.zip"
