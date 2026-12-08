@@ -17,6 +17,7 @@ import {
   translateEnumOption,
   translateGeneratorName,
   translateGroup,
+  translateParamDescription,
   translateParamLabel,
   type Lang,
   type UiKey,
@@ -369,6 +370,12 @@ async function bootstrap(): Promise<void> {
         el.textContent = t(state.lang, key);
       }
     }
+    for (const el of document.querySelectorAll<HTMLElement>("[data-tooltip-i18n]")) {
+      const key = el.dataset.tooltipI18n as UiKey | undefined;
+      if (key) {
+        el.dataset.tooltip = t(state.lang, key);
+      }
+    }
 
     prevLayerBtn.title = t(state.lang, "prevLayerTitle");
     nextLayerBtn.title = t(state.lang, "nextLayerTitle");
@@ -458,9 +465,21 @@ async function bootstrap(): Promise<void> {
       for (const field of fields) {
         const wrapper = document.createElement("div");
         wrapper.className = "field";
-        wrapper.title = field.description;
+        wrapper.dataset.tooltip = translateParamDescription(
+          state.lang,
+          field.key,
+          field.description
+        );
 
         const labelText = translateParamLabel(state.lang, field.key, field.label);
+        const makeHelpDot = (): HTMLSpanElement => {
+          const dot = document.createElement("span");
+          dot.className = "help-dot";
+          dot.textContent = "?";
+          dot.setAttribute("aria-hidden", "true");
+          return dot;
+        };
+
         const pt = field.param_type;
         if (pt.kind === "boolean") {
           const label = document.createElement("label");
@@ -474,10 +493,15 @@ async function bootstrap(): Promise<void> {
           });
           label.appendChild(cb);
           label.appendChild(document.createTextNode(labelText));
+          label.appendChild(makeHelpDot());
           wrapper.appendChild(label);
         } else if (pt.kind === "enum") {
           const label = document.createElement("label");
-          label.textContent = labelText;
+          const left = document.createElement("span");
+          left.className = "field-label-left";
+          left.appendChild(document.createTextNode(labelText));
+          left.appendChild(makeHelpDot());
+          label.appendChild(left);
           const sel = document.createElement("select");
           for (const option of pt.options) {
             const o = document.createElement("option");
@@ -494,7 +518,11 @@ async function bootstrap(): Promise<void> {
           wrapper.appendChild(sel);
         } else {
           const label = document.createElement("label");
-          label.textContent = labelText;
+          const left = document.createElement("span");
+          left.className = "field-label-left";
+          left.appendChild(document.createTextNode(labelText));
+          left.appendChild(makeHelpDot());
+          label.appendChild(left);
           if (field.unit) {
             const u = document.createElement("span");
             u.className = "field-unit";
@@ -707,6 +735,7 @@ async function bootstrap(): Promise<void> {
 
   applyStaticTranslations();
   renderRelatedProjects(relatedProjects, state.lang);
+  attachTooltipSystem();
 
   await init();
   versionBadge.textContent = `v${arcweave_version()} WASM`;
@@ -902,6 +931,92 @@ function renderRelatedProjects(container: HTMLElement, lang: Lang): void {
 
     container.appendChild(a);
   }
+}
+
+function attachTooltipSystem(): void {
+  const tooltip = $<HTMLDivElement>("studio-tooltip");
+  let activeTarget: HTMLElement | null = null;
+  let showTimer = 0;
+
+  const hide = (): void => {
+    window.clearTimeout(showTimer);
+    activeTarget = null;
+    tooltip.hidden = true;
+  };
+
+  const positionTooltip = (target: HTMLElement): void => {
+    const rect = target.getBoundingClientRect();
+    const tipRect = tooltip.getBoundingClientRect();
+    const margin = 10;
+
+    let left: number;
+    let top: number;
+
+    if (target.closest(".sidebar") && rect.right + tipRect.width + 20 < window.innerWidth) {
+      left = rect.right + 10;
+      top = rect.top + 0.5 * (rect.height - tipRect.height);
+    } else if (target.closest(".bottom-bar")) {
+      left = rect.left + 0.5 * (rect.width - tipRect.width);
+      top = rect.top - tipRect.height - 8;
+    } else {
+      left = rect.left + 0.5 * (rect.width - tipRect.width);
+      top = rect.bottom + 8;
+    }
+
+    left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left));
+    top = Math.max(margin, Math.min(window.innerHeight - tipRect.height - margin, top));
+
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
+  };
+
+  const show = (target: HTMLElement, delayMs: number): void => {
+    const text = target.dataset.tooltip?.trim();
+    if (!text) return;
+    window.clearTimeout(showTimer);
+    activeTarget = target;
+    showTimer = window.setTimeout(() => {
+      if (activeTarget !== target) return;
+      tooltip.textContent = text;
+      tooltip.hidden = false;
+      positionTooltip(target);
+    }, delayMs);
+  };
+
+  document.addEventListener("pointerover", (ev) => {
+    const raw = ev.target as Element | null;
+    const target = raw?.closest<HTMLElement>("[data-tooltip]") ?? null;
+    if (!target) {
+      hide();
+      return;
+    }
+    if (target === activeTarget && !tooltip.hidden) {
+      return;
+    }
+    const immediate = Boolean(raw?.closest(".help-dot"));
+    show(target, immediate ? 20 : 90);
+  });
+
+  document.addEventListener("pointerout", (ev) => {
+    const related = (ev.relatedTarget as Element | null)?.closest<HTMLElement>("[data-tooltip]") ?? null;
+    if (related === activeTarget) return;
+    hide();
+  });
+
+  document.addEventListener("focusin", (ev) => {
+    const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-tooltip]") ?? null;
+    if (target) {
+      show(target, 60);
+    }
+  });
+
+  document.addEventListener("focusout", (ev) => {
+    const related = (ev.relatedTarget as Element | null)?.closest<HTMLElement>("[data-tooltip]") ?? null;
+    if (related === activeTarget) return;
+    hide();
+  });
+
+  window.addEventListener("scroll", hide, true);
 }
 
 void bootstrap().catch((err) => {

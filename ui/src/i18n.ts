@@ -59,6 +59,20 @@ const MESSAGES = {
     importedMsg: "Importiert",
     warningWord: "Warnung(en)",
     importFailedMsg: "Profil-Import fehlgeschlagen",
+    tipGenerator: "Wählt die erzeugte Struktur: Wellen-Vase, offene Freistrang-Gitterwand oder Kalibrierturm.",
+    tipMachine: "Bestimmt Bauraum, Kinematik, Druckkopf-Hüllkurve (Kollisionsschutz) und G-Code-Dialekt (Marlin/Klipper/RRF).",
+    tipMaterial: "Steuert Düsen-/Betttemperatur, maximalen Volumenfluss und Mindest-Schichtzeit für Tool 0.",
+    tipSecondaryMaterial: "Material für den zweiten Extruder (T1) bei Dual-Extruder-Druckerprofilen.",
+    tipSvgOutline: "Optionaler 2D-SVG-Pfad als Grundriss (in mm um den Ursprung) statt rundem Querschnitt.",
+    tipHeatmap: "Färbt jeden Druckstrang nach Volumenfluss, Tempo, Überhang, Kollisionsabstand oder Segment-Typ.",
+    tipTravel: "Blendet schnelle Leerfahrten ohne Extrusion als dezente graue Linien ein oder aus.",
+    tipPlaySpeed: "Regelt die Abspielgeschwindigkeit oder schaltet auf schichtweisen Vorschub (je 0,55 s).",
+    tipScrubber: "Fährt die Werkzeugbahn exakt Segment für Segment ab; eine gelbe Spitze zeigt die aktuelle Düsenposition.",
+    tipExportGcode: "Lädt den fertigen, nicht-planaren G-Code direkt herunter (erst nach bestandenem Preflight aktiv).",
+    tipExport3mf: "Erzeugt einen .gcode.3mf-Container inkl. Metadaten, Prüfsummen (MD5) und Druckvorschaudaten.",
+    tipExportStl: "Exportiert die räumlich extrudierten Stränge als 3D-Vorschau-Mesh (.stl).",
+    tipExportGlb: "Exportiert die farbige Fluss-Heatmap als interaktives glTF-2.0-3D-Modell (.glb).",
+    tipExportSpec: "Speichert deine aktuelle Konfiguration als ProjectSpec-JSON für CLI oder Reproduzierbarkeit.",
   },
   en: {
     pageTitle: "ArcWeave Studio — Non-Planar 3D Toolpath Engine",
@@ -116,6 +130,20 @@ const MESSAGES = {
     importedMsg: "Imported",
     warningWord: "warning(s)",
     importFailedMsg: "Profile import failed",
+    tipGenerator: "Selects the 3D toolpath generator: wave vase, open woven free-strand wall, or calibration tower.",
+    tipMachine: "Sets build volume, kinematics, print-head collision envelope, and firmware G-code dialect (Marlin/Klipper/RRF).",
+    tipMaterial: "Controls nozzle/bed temperatures, volumetric flow cap, and minimum layer cooling time for Tool 0.",
+    tipSecondaryMaterial: "Material assigned to the second extruder (T1) when using a dual-extruder machine profile.",
+    tipSvgOutline: "Optional closed 2D SVG path (in mm around origin) used instead of a circular cross-section.",
+    tipHeatmap: "Colors extruded segments by volumetric flow, print speed, overhang angle, collision margin, or role.",
+    tipTravel: "Shows or hides non-extruding rapid travel moves as faint gray lines.",
+    tipPlaySpeed: "Controls playback speed or switches to layer-by-layer stepping (0.55 s per layer).",
+    tipScrubber: "Scrubs through the print segment by segment; a yellow cone marks the active nozzle position.",
+    tipExportGcode: "Downloads raw non-planar G-code (enabled only when preflight checks pass).",
+    tipExport3mf: "Builds a portable .gcode.3mf container with metadata and MD5 checksum.",
+    tipExportStl: "Exports the extruded 3D strands as a binary STL mesh for external inspection.",
+    tipExportGlb: "Exports the flow-colored 3D strands as a binary glTF 2.0 (.glb) mesh.",
+    tipExportSpec: "Saves the current parameters as a ProjectSpec JSON file for the CLI or automation.",
   },
 } as const;
 
@@ -223,4 +251,107 @@ export function translateEnumOption(lang: Lang, option: string): string {
     return DE_ENUM_OPTIONS[option] ?? option;
   }
   return option;
+}
+
+const PARAM_DESCRIPTIONS: Record<string, { de: string; en: string }> = {
+  height_mm: {
+    de: "Gesamthöhe des Bauteils in Z. Höhere Werte verlängern Druckzeit und Bauhöhe innerhalb des Bauraums.",
+    en: "Total part height along Z. Increasing it raises build height and print duration within your build volume.",
+  },
+  base_radius_mm: {
+    de: "Radius der Grundfläche am Druckbett (Z = 0). Bestimmt die Standfläche und den minimalen Wellendurchmesser.",
+    en: "Base radius at the print bed (Z = 0). Controls footprint size and base stability.",
+  },
+  top_radius_mm: {
+    de: "Radius am oberen Rand des Bauteils. Zusammen mit dem Basisradius entstehen Öffnungen oder Verjüngungen.",
+    en: "Radius at the top rim. Works with base radius to flare outward or taper inward.",
+  },
+  profile_shape: {
+    de: "Vertikale Seitenkontur zwischen Basis- und Top-Radius: zylindrisch, konisch, bauchig oder Sanduhrform.",
+    en: "Vertical silhouette curve between base and top radius: cylinder, taper, bulge, or hourglass.",
+  },
+  layer_height_mm: {
+    de: "Vertikaler Steigungsabstand pro Spiralumdrehung. Kleinere Werte liefern feinere Oberflächen, größere drucken schneller.",
+    en: "Nominal vertical pitch per spiral turn. Smaller values give finer Z detail; larger values print faster.",
+  },
+  line_width_mm: {
+    de: "Extrudierte Raupenbreite. Beeinflusst Wandstabilität sowie direkt den Volumenfluss (bei Bedarf automatische Temporeduktion).",
+    en: "Extruded bead width. Controls wall strength and volumetric flow (triggers auto-slowdown if flow caps are hit).",
+  },
+  speed_mm_s: {
+    de: "Soll-Verfahrgeschwindigkeit entlang der Bahn. Wird automatisch gedrosselt, falls Material-Flussgrenze oder Mindest-Schichtzeit greifen.",
+    en: "Target feedrate along the path. Automatically throttled if material max flow or minimum layer time requires cooling.",
+  },
+  bottom_layers: {
+    de: "Anzahl geschlossener planarer Bodenringe am Druckbett vor Beginn der 3D-Struktur (0 = unten offen).",
+    en: "Number of flat planar base rings on the bed before non-planar waves or lattices start (0 = open bottom).",
+  },
+  wave_amplitude_mm: {
+    de: "Stärke der vertikalen Z-Wellenbewegung (0 = klassische flache Spirale). Zu große Werte bei schmalen Wellen erhöhen das Düsen-Kollisionsrisiko.",
+    en: "Peak vertical Z-wave height (0 = flat spiral). Very steep waves can collide with the print-head envelope.",
+  },
+  wave_count: {
+    de: "Anzahl vollständiger Auf- und Ab-Wellen pro Umdrehung. Mehr Wellen erzeugen kürzere, steilere Wellenkämme.",
+    en: "Number of full up/down wave cycles per revolution. Higher counts create tighter, steeper ripples.",
+  },
+  twist_deg: {
+    de: "Verdreht die Wellen- oder Gitterphase spiralförmig von unten nach oben um die Z-Achse (auch negativ für Gegendrehung).",
+    en: "Twists the wave or lattice columns helically around Z from bottom to top (negative reverses direction).",
+  },
+  segments_per_rev: {
+    de: "Anzahl der G-Code-Segmente pro 360°-Umdrehung. Höhere Werte ergeben rundere Bögen, erzeugen aber deutlich größere G-Code-Dateien.",
+    en: "Discretization segments per 360° turn. Higher values yield smoother curves at the cost of larger G-code files.",
+  },
+  width_mm: {
+    de: "Breite des Freistrang-Kalibrierturms entlang der X-Achse — bestimmt gleichzeitig die maximale freie Brücken-/Strangspanne.",
+    en: "Calibration tower X width — also sets the free airborne span length for bridging tests.",
+  },
+  depth_mm: {
+    de: "Tiefe des Kalibrierturms entlang der Y-Achse.",
+    en: "Calibration tower depth along the Y axis.",
+  },
+  band_height_mm: {
+    de: "Höhe jedes einzelnen Testbands mit konstanter Einstellung innerhalb des Kalibrierturms.",
+    en: "Vertical height of each parameter test band in the calibration tower.",
+  },
+  band_count: {
+    de: "Anzahl übereinander gestapelter Testbänder mit stufenweise verändertem Prozesswert.",
+    en: "Number of stacked vertical test bands with stepped process parameters.",
+  },
+  sweep_param: {
+    de: "Prozessparameter, der von Testband zu Testband automatisch variiert wird (Tempo, Düsentemperatur oder Lüfter).",
+    en: "Process variable swept across bands: print speed, nozzle temperature, or part cooling fan.",
+  },
+  sweep_start: {
+    de: "Startwert des variierten Parameters im untersten Testband.",
+    en: "Initial value of the swept parameter in the bottom test band.",
+  },
+  sweep_step: {
+    de: "Änderung pro höherem Testband (wird auf den vorherigen Bandwert addiert).",
+    en: "Increment added per band moving upward.",
+  },
+  row_height_mm: {
+    de: "Vertikale Z-Zack-Amplitude jeder gewebten Gitterzeile — höhere Werte ergeben größere, offenere Maschen.",
+    en: "Vertical zigzag amplitude per woven lattice row — larger values produce taller open mesh cells.",
+  },
+  fields_per_rev: {
+    de: "Anzahl gewebter Gitterfelder pro Umdrehung. Mehr Felder verkürzen die freitragende Spannweite zwischen Kreuzungspunkten.",
+    en: "Number of woven zigzag fields around the circumference. More fields shorten unsupported airborne spans.",
+  },
+  rounds: {
+    de: "Anzahl konzentrisch verschränkter Durchläufe pro Gitterzeile (1–3) für stabilere, dickere Gitterwände.",
+    en: "Interwoven passes per lattice row (1–3) to increase mesh cross-bracing and stiffness.",
+  },
+};
+
+export function translateParamDescription(
+  lang: Lang,
+  key: string,
+  fallback: string
+): string {
+  const entry = PARAM_DESCRIPTIONS[key];
+  if (entry) {
+    return entry[lang];
+  }
+  return fallback;
 }

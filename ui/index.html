@@ -29,11 +29,11 @@
       <aside class="sidebar">
         <section class="card">
           <h2 class="card-title" data-i18n="setupTitle">Setup &amp; Profiles</h2>
-          <div class="field">
+          <div class="field" data-tooltip-i18n="tipGenerator">
             <label for="generator-select" data-i18n="generatorLabel">Generator</label>
             <select id="generator-select"></select>
           </div>
-          <div class="field">
+          <div class="field" data-tooltip-i18n="tipMachine">
             <label for="machine-select" data-i18n="machineLabel">Machine Profile</label>
             <select id="machine-select"></select>
           </div>
@@ -45,11 +45,11 @@
             </span>
           </label>
           <div id="profile-status" class="finding finding-info" hidden></div>
-          <div class="field">
+          <div class="field" data-tooltip-i18n="tipMaterial">
             <label for="material-select" data-i18n="materialLabel">Primary Material (T0)</label>
             <select id="material-select"></select>
           </div>
-          <div class="field" id="secondary-material-field" hidden>
+          <div class="field" id="secondary-material-field" data-tooltip-i18n="tipSecondaryMaterial" hidden>
             <label for="secondary-material-select" data-i18n="secondaryMaterialLabel">
               Secondary Material (T1)
             </label>
@@ -64,7 +64,7 @@
 
         <section class="card">
           <h2 class="card-title" data-i18n="contourTitle">Contour / SVG Outline (Optional)</h2>
-          <div class="field">
+          <div class="field" data-tooltip-i18n="tipSvgOutline">
             <label for="svg-outline-input" data-i18n="svgLabel">
               SVG Path Data (XY mm around origin)
             </label>
@@ -79,12 +79,12 @@
         <section class="card">
           <h2 class="card-title" data-i18n="exportTitle">Export</h2>
           <div class="export-grid">
-            <button id="export-gcode-btn" class="btn btn-primary" type="button">.gcode</button>
-            <button id="export-3mf-btn" class="btn btn-primary" type="button">.gcode.3mf</button>
-            <button id="export-stl-btn" class="btn" type="button">Strand .stl</button>
-            <button id="export-glb-btn" class="btn" type="button">Heatmap .glb</button>
+            <button id="export-gcode-btn" class="btn btn-primary" type="button" data-tooltip-i18n="tipExportGcode">.gcode</button>
+            <button id="export-3mf-btn" class="btn btn-primary" type="button" data-tooltip-i18n="tipExport3mf">.gcode.3mf</button>
+            <button id="export-stl-btn" class="btn" type="button" data-tooltip-i18n="tipExportStl">Strand .stl</button>
+            <button id="export-glb-btn" class="btn" type="button" data-tooltip-i18n="tipExportGlb">Heatmap .glb</button>
           </div>
-          <button id="export-spec-btn" class="btn" type="button" data-i18n="exportSpecBtn">
+          <button id="export-spec-btn" class="btn" type="button" data-i18n="exportSpecBtn" data-tooltip-i18n="tipExportSpec">
             Download ProjectSpec .json
           </button>
         </section>
@@ -101,7 +101,7 @@
 
       <main class="viewport">
         <div class="viewport-toolbar">
-          <div class="toolbar-group">
+          <div class="toolbar-group" data-tooltip-i18n="tipHeatmap">
             <label for="heatmap-select" data-i18n="heatmapLabel">Heatmap:</label>
             <select id="heatmap-select">
               <option value="flow" data-i18n="heatmapFlow">Volumetric Flow (mm³/s)</option>
@@ -114,7 +114,7 @@
             <span id="legend-range">0.0 – 12.0</span>
           </div>
           <div class="toolbar-group">
-            <label class="checkbox-row">
+            <label class="checkbox-row" data-tooltip-i18n="tipTravel">
               <input id="toggle-travel" type="checkbox" checked />
               <span data-i18n="travelMoves">Travel Moves</span>
             </label>
@@ -133,7 +133,7 @@
               <button id="prev-layer-btn" class="btn btn-icon" type="button">◀</button>
               <button id="next-layer-btn" class="btn btn-icon" type="button">▶</button>
             </div>
-            <label class="speed-control">
+            <label class="speed-control" data-tooltip-i18n="tipPlaySpeed">
               <span data-i18n="speedLabel">Speed:</span>
               <select id="play-speed">
                 <option value="slowest" data-i18n="speedSlowest">0.1× (Very Slow)</option>
@@ -143,7 +143,7 @@
                 <option value="layer" data-i18n="speedLayer">Layer-by-Layer</option>
               </select>
             </label>
-            <input id="scrubber" type="range" min="0" max="1" step="1" value="1" />
+            <input id="scrubber" type="range" min="0" max="1" step="1" value="1" data-tooltip-i18n="tipScrubber" />
             <span id="scrubber-label" class="scrubber-label">0 / 0</span>
           </div>
           <div id="playback-hint" class="playback-hint" data-i18n="playbackHint">
@@ -173,6 +173,7 @@
       </main>
     </div>
 
+    <div id="studio-tooltip" class="studio-tooltip" role="tooltip" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
