@@ -1,6 +1,7 @@
 pub mod collision;
 pub mod error;
 pub mod generators;
+pub mod mesh;
 pub mod model;
 pub mod pipeline;
 pub mod svg;

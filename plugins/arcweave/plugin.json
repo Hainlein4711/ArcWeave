@@ -354,7 +354,7 @@
   "runtime": {
     "module": "arcweave.wasm",
     "data_format": 1,
-    "commands": ["inspect.measure", "sketch.inspect", "storage.get", "storage.set", "note.list", "note.add", "note.update"],
+    "commands": ["inspect.measure", "sketch.inspect", "model.mesh", "storage.get", "storage.set", "note.list", "note.add", "note.update"],
     "entries": [
       {
         "name": "configure",
@@ -422,6 +422,21 @@
               "title": "MachineProfile JSON",
               "description": "Complete MachineProfile JSON (for example exported via 'arcweave-cli import-profile') to persist in SolidCraft user storage (48 KiB max)."
             }
+          }
+        }
+      },
+      {
+        "name": "mesh-probe",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/arcweave.svg",
+          "additionalProperties": false,
+          "required": ["body"],
+          "properties": {
+            "body": { "type": "string", "title": "Body", "description": "Body to read with model.mesh and slice planar (Etappe-0-Spike)." },
+            "tolerance": { "type": "number", "title": "Chord Tolerance", "default": 0.05, "minimum": 0.001, "maximum": 10 },
+            "layer_height_mm": { "type": "number", "title": "Layer Height", "default": 0.2, "minimum": 0.05, "maximum": 2 }
           }
         }
       }
