@@ -239,7 +239,7 @@ solidcraft-cli plugin test plugins/arcweave --require-cases
 solidcraft-cli plugin test plugins/arcweave-export --require-cases
 ```
 
-Download `arcweave.zip` and `arcweave-export.zip` from [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) (or use the locally built bundles in `dist/`) and install both in SolidCraft via **Preferences › Plugins › Install plugin…**. Both manifests declare `updates.github` (`Hainlein4711/ArcWeave`), so SolidCraft 0.49+ automatically offers in-app updates for new releases.
+Download `arcweave-<version>.zip` and `arcweave-export-<version>.zip` (e.g. `arcweave-0.1.0.zip` and `arcweave-export-0.1.0.zip`) from [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) (or use the locally built bundles `dist/arcweave.zip` and `dist/arcweave-export.zip`) and install both in SolidCraft via **Preferences › Plugins › Install plugin…**. Both manifests declare `updates.github` (`Hainlein4711/ArcWeave`), so SolidCraft 0.49+ automatically offers in-app updates for new releases.
 
 To try ArcWeave immediately, open any ready-made scene in [`examples/solidcraft/`](examples/README.md) (`demo-wave-vase.sc`, `demo-strand-wall.sc`, or `demo-strand-wall-preview.sc` with embedded 3D strands), or inspect [`examples/preview/`](examples/preview/) and regenerate via `cargo run -p arcweave-xtask -- build-examples`.
 

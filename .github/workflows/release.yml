@@ -62,12 +62,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build SolidCraft WASM Components
         run: cargo run -p arcweave-xtask -- build-solidcraft
+      - name: Version SolidCraft plugin ZIPs (<id>-<version>.zip)
+        shell: bash
+        run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("plugins/arcweave/plugin.json"))["version"])')
+          mkdir -p release-plugins
+          cp dist/arcweave.zip "release-plugins/arcweave-${VERSION}.zip"
+          cp dist/arcweave-export.zip "release-plugins/arcweave-export-${VERSION}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: solidcraft-plugins
-          path: |
-            dist/arcweave.zip
-            dist/arcweave-export.zip
+          path: release-plugins/*.zip
 
   publish-release:
     needs: [build-cli, build-solidcraft-plugins]
@@ -81,22 +86,10 @@ jobs:
         run: |
           cd artifacts
           sha256sum * > SHA256SUMS.txt
-      # SolidCraft auto-updates look up <id>.zip and tharje/solidcraft-plugins matches the first release
-      # asset starting with <id>; uploading arcweave.zip before arcweave-export.zip keeps order deterministic.
-      - name: Publish Release with arcweave.zip first
-        uses: softprops/action-gh-release@v2
+      # Publishing <id>-<version>.zip (e.g. arcweave-0.1.0.zip before arcweave-export-0.1.0.zip)
+      # guarantees alphabetical asset ordering for tharje/solidcraft-plugins and matches SolidCraft's
+      # updates.github <id>-<version>.zip convention.
+      - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/arcweave.zip
+          files: artifacts/*
           generate_release_notes: true
-      - name: Upload arcweave-export.zip
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/arcweave-export.zip
-      - name: Upload CLI archives and SHA256SUMS.txt
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/arcweave-cli-linux-x86_64.tar.gz
-            artifacts/arcweave-cli-macos-arm64.tar.gz
-            artifacts/cli-arcweave-windows-x86_64.zip
-            artifacts/SHA256SUMS.txt

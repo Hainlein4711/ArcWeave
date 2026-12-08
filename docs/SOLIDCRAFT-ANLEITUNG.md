@@ -48,9 +48,9 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
 
 ### In SolidCraft installieren oder aktualisieren
 
-1. Lade `arcweave.zip` und `arcweave-export.zip` aus den [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) herunter (oder baue sie wie oben lokal unter `dist/`).
+1. Lade `arcweave-<version>.zip` und `arcweave-export-<version>.zip` (z. B. `arcweave-0.1.0.zip` und `arcweave-export-0.1.0.zip`) aus den [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) herunter (oder baue sie wie oben lokal als `dist/arcweave.zip` und `dist/arcweave-export.zip`).
 2. In SolidCraft **Preferences › Plugins › Install plugin…** öffnen.
-3. Nacheinander `arcweave.zip` und `arcweave-export.zip` auswählen und die angezeigten Berechtigungen bestätigen.
+3. Nacheinander beide ZIP-Pakete auswählen und die angezeigten Berechtigungen bestätigen.
 4. Nach einem Update überschreibt SolidCraft das Paket unter `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows) und aktualisiert die zugehörige Freigabe unter `.grants\`. Beide Manifeste enthalten `"updates": { "github": "Hainlein4711/ArcWeave" }`, sodass SolidCraft (ab v0.49) künftige Releases automatisch auf den Plugin-Karten anbietet.
 
 ---
