@@ -66,10 +66,11 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
    Im Ribbon findest du die Gruppe **ArcWeave** (sowie die Einträge unter **Model** / **Inspect**).  
    Die Formularfelder sind in einklappbare Abschnitte gegliedert und zeigen nur die zum gewählten Generator passenden Felder:
    - **Setup:** Generator, Maschinenprofil, Primär- & Sekundärmaterial
-   - **Geometry:** Maße vom SolidCraft-Körper übernehmen oder manuell festlegen, vertikale Kontur (`profile_shape`), optionale SVG-Kontur (`svg_outline`)
+   - **Geometry:** Maße vom SolidCraft-Körper übernehmen (`use_design_dimensions`), benannte Skizzenkontur über `sketch.inspect` einlesen (`sketch_name`), vertikale Kontur (`profile_shape`), optionale SVG-Kontur (`svg_outline`)
    - **Wave & Twist:** Wellenamplitude, Wellen pro Umdrehung, Gesamtdrehung (`twist_deg`), Segmente pro Umdrehung *(für `nonplanar-vase`)*
    - **Strand Weave:** Strang-Durchgänge (`rounds`), Felder pro Umdrehung (`fields_per_rev`) *(für `strand-wall`)*
-   - **Extrusion & Speed:** Schichthöhe, Linienbreite, Druckgeschwindigkeit, planare Bodenschichten
+   - **Extrusion & Speed:** Schichthöhe, Linienbreite, Druckgeschwindigkeit, planare Bodenschichten  
+   Beim Speichern hinterlegt `arcweave.configure` die Konfiguration im Dokument-Speicher (`storage@0.1`) sowie zusätzlich als unsichtbare Design-Notiz (`ARCWEAVE_SPEC_V1`), damit `arcweave-export` die Werte beim Export direkt übernehmen kann (`use_saved_config`).
 
 3. **Preflight prüfen (`ArcWeave` › `diagnostics`):**  
    Prüft das Toolpath-Modell vor dem Druck ohne Änderungen am Dokument und meldet mögliche Kollisionen mit dem Druckkopf, überschrittene Volumenflüsse oder zu kurze Layer-Zeiten.
@@ -82,6 +83,22 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
    - **`.awglb`** für die 3D-Fluss-/Geschwindigkeits-Heatmap  
 
    > **Hinweis:** Erkennt ArcWeave beim Export einen kritischen Preflight-Fehler (z. B. eine Kollision zwischen Düse/Schlitten und bereits gedruckten Wellen), bricht der Export mit `preflight validation failed` ab und nennt den genauen Finding-Code. Reduziere in diesem Fall z. B. `wave_amplitude_mm` oder erhöhe `wave_count` bzw. prüfe die Druckkopf-Hüllkurve im `MachineProfile`.
+
+---
+
+## 3b. Schnellstart mit Beispielobjekten (`examples/solidcraft/`)
+
+Im Ordner [`examples/`](../examples/README.md) liegen fertige Test- und Anschauungsdateien bereit:
+
+- **[`examples/solidcraft/demo-wave-vase.sc`](../examples/solidcraft/demo-wave-vase.sc):** Abgerundeter CAD-Körper (`VaseEnvelope`), XY-Skizze `Outline` und vorkonfigurierte `nonplanar-vase`-Spezifikation (`ARCWEAVE_SPEC_V1`).
+- **[`examples/solidcraft/demo-strand-wall.sc`](../examples/solidcraft/demo-strand-wall.sc):** Achteck-Hüllkörper (`StrandWallEnvelope`) mit `Outline`-Skizze und hinterlegtem `strand-wall`-Rezept.
+- **[`examples/solidcraft/demo-strand-wall-preview.sc`](../examples/solidcraft/demo-strand-wall-preview.sc):** Enthält direkt die generierte 3D-Stranggeometrie (`ArcWeaveStrandWall`) zum unmittelbaren Inspizieren und Drehen in SolidCraft.
+
+Zusätzlich liegen unter `examples/preview/` kompakte `.stl`- und Flow-Heatmap-`.glb`-Meshes sowie unter `examples/specs/` die passenden CLI-JSON-Specs. Alle Beispiele lassen sich jederzeit reproduzierbar neu erzeugen über:
+
+```sh
+cargo run -p arcweave-xtask -- build-examples
+```
 
 ---
 

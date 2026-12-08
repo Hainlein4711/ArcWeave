@@ -1,9 +1,19 @@
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
-use arcweave_formats::{ZipEntry, write_zip};
+use arcweave_core::{
+    OutputTarget, ProjectSpec, SCHEMA_VERSION, SafetyOptions, ToolAssignment, find_machine_preset,
+    find_material_preset, run_pipeline,
+};
+use arcweave_formats::{
+    GlbMeshExporter, MeshExportOptions, MeshExporter, StlMeshExporter, ZipEntry, write_zip,
+};
+use arcweave_solidcraft_common::encode_spec_note;
+use serde_json::{Value, json};
 use wit_component::ComponentEncoder;
 
 fn main() -> ExitCode {
@@ -11,8 +21,11 @@ fn main() -> ExitCode {
     let cmd = args.first().map(String::as_str).unwrap_or("build-solidcraft");
     let res = match cmd {
         "build-solidcraft" => build_solidcraft(),
+        "build-examples" => build_examples(),
         "--help" | "-h" | "help" => {
-            println!("Usage: cargo run -p arcweave-xtask -- build-solidcraft");
+            println!(
+                "Usage:\n  cargo run -p arcweave-xtask -- build-solidcraft\n  cargo run -p arcweave-xtask -- build-examples"
+            );
             Ok(())
         }
         other => Err(format!("unknown xtask command '{other}'")),
@@ -141,6 +154,290 @@ fn package_plugin(
         zip_out_path.display(),
         component_bytes.len() as f64 / 1024.0,
         zip_bytes.len() as f64 / 1024.0
+    );
+    Ok(())
+}
+
+fn build_examples() -> Result<(), String> {
+    let root = workspace_root()?;
+    let specs_dir = root.join("examples").join("specs");
+    let preview_dir = root.join("examples").join("preview");
+    let solidcraft_dir = root.join("examples").join("solidcraft");
+    fs::create_dir_all(&specs_dir).map_err(|e| format!("failed to create examples/specs: {e}"))?;
+    fs::create_dir_all(&preview_dir)
+        .map_err(|e| format!("failed to create examples/preview: {e}"))?;
+    fs::create_dir_all(&solidcraft_dir)
+        .map_err(|e| format!("failed to create examples/solidcraft: {e}"))?;
+
+    let machine = find_machine_preset("generic-klipper")
+        .ok_or_else(|| "missing built-in 'generic-klipper' preset".to_string())?;
+    let material = find_material_preset("pla")
+        .ok_or_else(|| "missing built-in 'pla' preset".to_string())?;
+
+    let vase_spec = make_demo_spec(
+        "ArcWeave Demo Wave Vase",
+        "nonplanar-vase",
+        &machine.id,
+        &material.id,
+        &[
+            ("height_mm", json!(28.0)),
+            ("base_radius_mm", json!(20.0)),
+            ("top_radius_mm", json!(24.0)),
+            ("profile_shape", json!("linear")),
+            ("wave_amplitude_mm", json!(1.4)),
+            ("wave_count", json!(4)),
+            ("twist_deg", json!(60.0)),
+            ("segments_per_rev", json!(36)),
+            ("layer_height_mm", json!(0.55)),
+            ("line_width_mm", json!(0.7)),
+            ("speed_mm_s", json!(35.0)),
+            ("bottom_layers", json!(1)),
+        ],
+    );
+
+    let wall_spec = make_demo_spec(
+        "ArcWeave Demo Strand Wall",
+        "strand-wall",
+        &machine.id,
+        &material.id,
+        &[
+            ("height_mm", json!(18.0)),
+            ("base_radius_mm", json!(22.0)),
+            ("top_radius_mm", json!(22.0)),
+            ("profile_shape", json!("linear")),
+            ("rounds", json!(2)),
+            ("fields_per_rev", json!(8)),
+            ("twist_deg", json!(30.0)),
+            ("line_width_mm", json!(0.7)),
+            ("speed_mm_s", json!(28.0)),
+            ("bottom_layers", json!(1)),
+        ],
+    );
+
+    let mesh_opts = MeshExportOptions { radial_sides: 4 };
+    write_demo_assets(
+        &vase_spec,
+        &machine,
+        std::slice::from_ref(&material),
+        &mesh_opts,
+        &specs_dir.join("nonplanar-vase.json"),
+        &preview_dir.join("demo-wave-vase.stl"),
+        &preview_dir.join("demo-wave-vase.glb"),
+    )?;
+    let wall_stl_path = preview_dir.join("demo-strand-wall.stl");
+    write_demo_assets(
+        &wall_spec,
+        &machine,
+        std::slice::from_ref(&material),
+        &mesh_opts,
+        &specs_dir.join("strand-wall.json"),
+        &wall_stl_path,
+        &preview_dir.join("demo-strand-wall.glb"),
+    )?;
+
+    match locate_solidcraft_cli() {
+        Some(sc_cli) => {
+            let vase_note = encode_spec_note(&vase_spec)?;
+            let wall_note = encode_spec_note(&wall_spec)?;
+
+            run_solidcraft_script(
+                &sc_cli,
+                &solidcraft_dir.join("demo-wave-vase.sc"),
+                &json!([
+                    { "command": "sketch.create", "params": { "plane": "XY", "name": "Outline" } },
+                    { "command": "sketch.rectangle.rounded", "params": { "p0": [-20, -20], "p1": [20, 20], "radius": 8 } },
+                    { "command": "sketch.finish", "params": {} },
+                    { "command": "solid.extrude", "params": { "sketch": "Outline", "distance": 28, "body_name": "VaseEnvelope" } },
+                    { "command": "note.add", "params": { "anchor": [0.0, 0.0, 0.0], "text": vase_note, "hidden": true } }
+                ]),
+            )?;
+
+            run_solidcraft_script(
+                &sc_cli,
+                &solidcraft_dir.join("demo-strand-wall.sc"),
+                &json!([
+                    { "command": "sketch.create", "params": { "plane": "XY", "name": "Outline" } },
+                    { "command": "sketch.polygon.inscribed", "params": { "center": [0, 0], "radius": 22, "sides": 8 } },
+                    { "command": "sketch.finish", "params": {} },
+                    { "command": "solid.extrude", "params": { "sketch": "Outline", "distance": 18, "body_name": "StrandWallEnvelope" } },
+                    { "command": "note.add", "params": { "anchor": [0.0, 0.0, 0.0], "text": wall_note, "hidden": true } }
+                ]),
+            )?;
+
+            let wall_stl_abs = fs::canonicalize(&wall_stl_path)
+                .unwrap_or_else(|_| wall_stl_path.clone())
+                .to_string_lossy()
+                .replace("\\\\?\\", "");
+            run_solidcraft_script(
+                &sc_cli,
+                &solidcraft_dir.join("demo-strand-wall-preview.sc"),
+                &json!([
+                    { "command": "file.insert_mesh", "params": { "path": wall_stl_abs, "units": "mm", "origin": true, "name": "ArcWeaveStrandWall" } },
+                    { "command": "note.add", "params": { "anchor": [0.0, 0.0, 0.0], "text": wall_note, "hidden": true } }
+                ]),
+            )?;
+        }
+        None => {
+            println!(
+                "Notice: solidcraft-cli not found on host; skipped .sc generation (specs & STL/GLB previews written)."
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn make_demo_spec(
+    project_name: &str,
+    generator_id: &str,
+    machine_profile_id: &str,
+    material_profile_id: &str,
+    entries: &[(&str, Value)],
+) -> ProjectSpec {
+    let mut params = BTreeMap::new();
+    for (k, v) in entries {
+        params.insert((*k).to_string(), v.clone());
+    }
+    ProjectSpec {
+        schema_version: SCHEMA_VERSION.to_string(),
+        project_name: Some(project_name.to_string()),
+        generator_id: generator_id.to_string(),
+        params,
+        geometry_inputs: None,
+        machine_profile_id: machine_profile_id.to_string(),
+        plate_type: None,
+        tool_assignments: vec![ToolAssignment {
+            tool_id: 0,
+            material_profile_id: material_profile_id.to_string(),
+            temp_offset_c: 0.0,
+            flow_multiplier: 1.0,
+        }],
+        output_target: OutputTarget::Gcode3mf,
+        safety: SafetyOptions::default(),
+    }
+}
+
+fn write_demo_assets(
+    spec: &ProjectSpec,
+    machine: &arcweave_core::MachineProfile,
+    materials: &[arcweave_core::MaterialProfile],
+    mesh_opts: &MeshExportOptions,
+    spec_out: &Path,
+    stl_out: &Path,
+    glb_out: &Path,
+) -> Result<(), String> {
+    let ir = run_pipeline(spec, machine, materials).map_err(|e| e.to_string())?;
+    if !ir.diagnostics.ok {
+        let msgs: Vec<String> = ir
+            .diagnostics
+            .findings
+            .iter()
+            .map(|f| format!("{}: {}", f.code, f.message))
+            .collect();
+        return Err(format!(
+            "preflight validation failed for '{}': {}",
+            spec.generator_id,
+            msgs.join("; ")
+        ));
+    }
+
+    let spec_bytes = serde_json::to_vec_pretty(spec)
+        .map_err(|e| format!("failed to serialize spec: {e}"))?;
+    fs::write(spec_out, &spec_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", spec_out.display()))?;
+    println!(
+        "Wrote {} ({:.1} KiB)",
+        spec_out.display(),
+        spec_bytes.len() as f64 / 1024.0
+    );
+
+    let stl_bytes = StlMeshExporter
+        .export_mesh(&ir, mesh_opts)
+        .map_err(|e| e.to_string())?;
+    fs::write(stl_out, &stl_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", stl_out.display()))?;
+    println!(
+        "Wrote {} ({:.1} KiB, {} segments)",
+        stl_out.display(),
+        stl_bytes.len() as f64 / 1024.0,
+        ir.diagnostics.summary.segment_count
+    );
+
+    let glb_bytes = GlbMeshExporter
+        .export_mesh(&ir, mesh_opts)
+        .map_err(|e| e.to_string())?;
+    fs::write(glb_out, &glb_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", glb_out.display()))?;
+    println!(
+        "Wrote {} ({:.1} KiB)",
+        glb_out.display(),
+        glb_bytes.len() as f64 / 1024.0
+    );
+
+    Ok(())
+}
+
+fn locate_solidcraft_cli() -> Option<PathBuf> {
+    if let Ok(custom) = env::var("SOLIDCRAFT_CLI") {
+        let path = PathBuf::from(custom);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    if Command::new("solidcraft-cli")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        return Some(PathBuf::from("solidcraft-cli"));
+    }
+    #[cfg(windows)]
+    {
+        let win_default = PathBuf::from(r"C:\Program Files\SolidCraft\solidcraft-cli.exe");
+        if win_default.is_file() {
+            return Some(win_default);
+        }
+    }
+    None
+}
+
+fn run_solidcraft_script(sc_cli: &Path, out_path: &Path, script: &Value) -> Result<(), String> {
+    let payload = serde_json::to_vec(script)
+        .map_err(|e| format!("failed to encode SolidCraft script: {e}"))?;
+    let mut child = Command::new(sc_cli)
+        .args(["run", "-", "--out"])
+        .arg(out_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to launch {}: {e}", sc_cli.display()))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&payload)
+            .map_err(|e| format!("failed writing SolidCraft script to stdin: {e}"))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("failed waiting on SolidCraft CLI: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        return Err(format!(
+            "solidcraft-cli failed for {}: {stderr}\n{stdout}",
+            out_path.display()
+        ));
+    }
+    let size = fs::metadata(out_path)
+        .map(|m| m.len())
+        .unwrap_or_default();
+    println!(
+        "Wrote {} ({:.1} KiB)",
+        out_path.display(),
+        size as f64 / 1024.0
     );
     Ok(())
 }

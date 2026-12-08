@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "project_name": "ArcWeave Demo Wave Vase",
+  "generator_id": "nonplanar-vase",
+  "params": {
+    "base_radius_mm": 20.0,
+    "bottom_layers": 1,
+    "height_mm": 28.0,
+    "layer_height_mm": 0.55,
+    "line_width_mm": 0.7,
+    "profile_shape": "linear",
+    "segments_per_rev": 36,
+    "speed_mm_s": 35.0,
+    "top_radius_mm": 24.0,
+    "twist_deg": 60.0,
+    "wave_amplitude_mm": 1.4,
+    "wave_count": 4
+  },
+  "machine_profile_id": "generic-klipper",
+  "tool_assignments": [
+    {
+      "tool_id": 0,
+      "material_profile_id": "pla",
+      "temp_offset_c": 0.0,
+      "flow_multiplier": 1.0
+    }
+  ],
+  "output_target": "gcode3mf",
+  "safety": {
+    "collision_check": true,
+    "auto_layer_time_slowdown": true,
+    "auto_flow_throttle": true,
+    "max_segments_limit": 250000
+  }
+}

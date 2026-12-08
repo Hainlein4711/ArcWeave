@@ -98,7 +98,10 @@ dependencies = [
 name = "arcweave-xtask"
 version = "0.1.0"
 dependencies = [
+ "arcweave-core",
  "arcweave-formats",
+ "arcweave-solidcraft-common",
+ "serde_json",
  "wit-component 0.254.2",
 ]
 

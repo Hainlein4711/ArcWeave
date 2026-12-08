@@ -134,11 +134,16 @@ ArcWeave/
 │   ├── adapter-solidcraft-common/  # Shared SolidCraft helpers & bundled craft:plugin@0.2.0 WIT
 │   ├── adapter-solidcraft/         # SolidCraft command-plugin (configure, diagnostics, profiles)
 │   ├── adapter-solidcraft-export/  # SolidCraft exporter-plugin (.gcode, .gcode3mf, .awstl, .awglb)
-│   ├── xtask/                      # Builds WASM components & packages SolidCraft .zip bundles
+│   ├── xtask/                      # Builds WASM components, zips & SolidCraft/preview examples
 │   ├── adapter-wasm/               # Browser WebAssembly bindings (WASI-free wasm-bindgen)
 │   └── adapter-ffi/                # C-ABI shared/static library & arcweave.h for C++ slicers
 ├── bindings/
 │   └── python/arcweave.py          # Zero-dependency Python 3 ctypes wrapper for arcweave-ffi
+├── examples/                       # Ready-to-open SolidCraft .sc files, .stl/.glb previews & specs
+│   ├── README.md
+│   ├── solidcraft/
+│   ├── preview/
+│   └── specs/
 ├── plugins/
 │   ├── arcweave/                   # SolidCraft command plugin manifest & test cases
 │   └── arcweave-export/            # SolidCraft exporter plugin manifest & test cases
@@ -205,6 +210,8 @@ solidcraft-cli plugin test plugins/arcweave-export --require-cases
 
 Install `dist/arcweave-solidcraft.zip` and `dist/arcweave-export-solidcraft.zip` in SolidCraft via **Preferences › Plugins › Install plugin…**.
 
+To try ArcWeave immediately, open any ready-made scene in [`examples/solidcraft/`](examples/README.md) (`demo-wave-vase.sc`, `demo-strand-wall.sc`, or `demo-strand-wall-preview.sc` with embedded 3D strands), or inspect [`examples/preview/`](examples/preview/) and regenerate via `cargo run -p arcweave-xtask -- build-examples`.
+
 For a detailed German walkthrough (UI workflow, design-dimension derivation, generators, custom profile import, and SolidCraft chat/CLI troubleshooting), see [`docs/SOLIDCRAFT-ANLEITUNG.md`](docs/SOLIDCRAFT-ANLEITUNG.md).
 
 ---
@@ -223,6 +230,7 @@ For a detailed German walkthrough (UI workflow, design-dimension derivation, gen
 - [Architecture & MVP Specification](docs/ARCHITECTURE.md) *(detailed technical specification, Rust traits, SolidCraft integration details, and ADRs — currently in German)*
 - [SolidCraft User Guide](docs/SOLIDCRAFT-ANLEITUNG.md) *(German guide for configuring and exporting with the SolidCraft plugins)*
 - [Website, Hosting & Ecosystem Linking](docs/WEB-AND-ECOSYSTEM.md) *(static site architecture, GitHub Pages vs. custom domain, schema registry, SolidCraft Workshop & crates.io distribution — currently in German)*
+- [Examples, SolidCraft Scenes & 3D Previews](examples/README.md) *(ready-to-open `.sc` designs, `.stl` / `.glb` strand previews, and CLI specs)*
 - [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-Party Notice](NOTICE) · [CI Workflow](.github/workflows/ci.yml)
 
 ## License

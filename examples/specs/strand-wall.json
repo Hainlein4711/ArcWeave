@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "project_name": "ArcWeave Demo Strand Wall",
+  "generator_id": "strand-wall",
+  "params": {
+    "base_radius_mm": 22.0,
+    "bottom_layers": 1,
+    "fields_per_rev": 8,
+    "height_mm": 18.0,
+    "line_width_mm": 0.7,
+    "profile_shape": "linear",
+    "rounds": 2,
+    "speed_mm_s": 28.0,
+    "top_radius_mm": 22.0,
+    "twist_deg": 30.0
+  },
+  "machine_profile_id": "generic-klipper",
+  "tool_assignments": [
+    {
+      "tool_id": 0,
+      "material_profile_id": "pla",
+      "temp_offset_c": 0.0,
+      "flow_multiplier": 1.0
+    }
+  ],
+  "output_target": "gcode3mf",
+  "safety": {
+    "collision_check": true,
+    "auto_layer_time_slowdown": true,
+    "auto_flow_throttle": true,
+    "max_segments_limit": 250000
+  }
+}
