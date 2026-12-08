@@ -1,6 +1,10 @@
 # ArcWeave Examples & 3D Previews
 
-Ready-to-open **SolidCraft** design files, **CLI project specifications**, and **compact 3D strand preview meshes** (`.stl` / `.glb`) demonstrating non-planar wave vases (`nonplanar-vase`) and interwoven free-strand lattice walls (`strand-wall`).
+Ready-to-open **SolidCraft** design files, **CLI project specifications**, and **compact 3D strand preview meshes** (`.stl` / `.glb` / `.png`) demonstrating non-planar wave vases (`nonplanar-vase`) and interwoven free-strand lattice walls (`strand-wall`).
+
+| Non-Planar Wave Vase (`nonplanar-vase`) | Free-Strand Woven Lattice (`strand-wall`) |
+| --- | --- |
+| ![ArcWeave Non-Planar Wave Vase](preview/demo-wave-vase.png) | ![ArcWeave Free-Strand Lattice Wall](preview/demo-strand-wall.png) |
 
 ## Contents
 
@@ -16,9 +20,9 @@ Ready-to-open **SolidCraft** design files, **CLI project specifications**, and *
 4. Optionally run **ArcWeave › Configure** or **ArcWeave › Diagnostics** to tweak parameters (`use_design_dimensions`, `wave_amplitude_mm`, `twist_deg`, `fields_per_rev`) and run preflight collision/flow checks.
 
 ### 2. 3D Strand Previews (`examples/preview/`)
-Generated directly from `ToolpathIR` (`radial_sides = 4` for compact repository size):
-- [`demo-wave-vase.stl`](preview/demo-wave-vase.stl) / [`demo-wave-vase.glb`](preview/demo-wave-vase.glb) — `nonplanar-vase` (2,822 segments, GLB includes `COLOR_0` volumetric-flow heatmap vertices)
-- [`demo-strand-wall.stl`](preview/demo-strand-wall.stl) / [`demo-strand-wall.glb`](preview/demo-strand-wall.glb) — `strand-wall` lattice (2,500 segments, GLB includes `COLOR_0` flow heatmap)
+Generated directly from `ToolpathIR` (`radial_sides = 4` for compact meshes, 2× supersampled 960×720 software-rendered PNGs):
+- [`demo-wave-vase.png`](preview/demo-wave-vase.png) / [`demo-wave-vase.stl`](preview/demo-wave-vase.stl) / [`demo-wave-vase.glb`](preview/demo-wave-vase.glb) — `nonplanar-vase` (2,822 segments, GLB includes `COLOR_0` volumetric-flow heatmap vertices)
+- [`demo-strand-wall.png`](preview/demo-strand-wall.png) / [`demo-strand-wall.stl`](preview/demo-strand-wall.stl) / [`demo-strand-wall.glb`](preview/demo-strand-wall.glb) — `strand-wall` lattice (2,500 segments, GLB includes `COLOR_0` flow heatmap)
 
 *(Any `.glb` file can also be dropped straight into standard WebGL / Three.js viewers or the upcoming ArcWeave website.)*
 

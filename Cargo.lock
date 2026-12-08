@@ -101,6 +101,8 @@ dependencies = [
  "arcweave-core",
  "arcweave-formats",
  "arcweave-solidcraft-common",
+ "crc32fast",
+ "flate2",
  "serde_json",
  "wit-component 0.254.2",
 ]

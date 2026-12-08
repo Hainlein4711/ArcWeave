@@ -22,6 +22,17 @@ ArcWeave is designed from the ground up as a **clean-room**, **printer-independe
 
 ---
 
+## Visual Previews
+
+Rendered directly from ArcWeave's `ToolpathIR` (`cargo run -p arcweave-xtask -- build-examples`), colored by relative volumetric flow rate:
+
+| Non-Planar Wave Vase (`nonplanar-vase`) | Free-Strand Woven Lattice (`strand-wall`) |
+| --- | --- |
+| ![ArcWeave Non-Planar Wave Vase preview](examples/preview/demo-wave-vase.png) | ![ArcWeave Free-Strand Woven Wall preview](examples/preview/demo-strand-wall.png) |
+| Continuous spiral wave modulation ([`.sc`](examples/solidcraft/demo-wave-vase.sc) · [`.glb`](examples/preview/demo-wave-vase.glb) · [`spec`](examples/specs/nonplanar-vase.json)) | Open interwoven airborne lattice over planar base ([`.sc` preview](examples/solidcraft/demo-strand-wall-preview.sc) · [`.glb`](examples/preview/demo-strand-wall.glb) · [`spec`](examples/specs/strand-wall.json)) |
+
+---
+
 ## Design Principles
 
 1. **100% Printer-Agnostic (Zero Printer Hardcoding)**

@@ -1,3 +1,5 @@
+mod render;
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -215,14 +217,33 @@ fn build_examples() -> Result<(), String> {
     );
 
     let mesh_opts = MeshExportOptions { radial_sides: 4 };
+    let vase_render_opts = render::RenderOptions {
+        width: 960,
+        height: 720,
+        azimuth_deg: 38.0,
+        elevation_deg: 14.0,
+        radial_sides: 8,
+    };
+    let wall_render_opts = render::RenderOptions {
+        width: 960,
+        height: 720,
+        azimuth_deg: 32.0,
+        elevation_deg: 16.0,
+        radial_sides: 8,
+    };
+
     write_demo_assets(
         &vase_spec,
         &machine,
         std::slice::from_ref(&material),
         &mesh_opts,
-        &specs_dir.join("nonplanar-vase.json"),
-        &preview_dir.join("demo-wave-vase.stl"),
-        &preview_dir.join("demo-wave-vase.glb"),
+        &vase_render_opts,
+        &DemoOutputPaths {
+            spec_out: &specs_dir.join("nonplanar-vase.json"),
+            stl_out: &preview_dir.join("demo-wave-vase.stl"),
+            glb_out: &preview_dir.join("demo-wave-vase.glb"),
+            png_out: &preview_dir.join("demo-wave-vase.png"),
+        },
     )?;
     let wall_stl_path = preview_dir.join("demo-strand-wall.stl");
     write_demo_assets(
@@ -230,9 +251,13 @@ fn build_examples() -> Result<(), String> {
         &machine,
         std::slice::from_ref(&material),
         &mesh_opts,
-        &specs_dir.join("strand-wall.json"),
-        &wall_stl_path,
-        &preview_dir.join("demo-strand-wall.glb"),
+        &wall_render_opts,
+        &DemoOutputPaths {
+            spec_out: &specs_dir.join("strand-wall.json"),
+            stl_out: &wall_stl_path,
+            glb_out: &preview_dir.join("demo-strand-wall.glb"),
+            png_out: &preview_dir.join("demo-strand-wall.png"),
+        },
     )?;
 
     match locate_solidcraft_cli() {
@@ -317,14 +342,20 @@ fn make_demo_spec(
     }
 }
 
+struct DemoOutputPaths<'a> {
+    spec_out: &'a Path,
+    stl_out: &'a Path,
+    glb_out: &'a Path,
+    png_out: &'a Path,
+}
+
 fn write_demo_assets(
     spec: &ProjectSpec,
     machine: &arcweave_core::MachineProfile,
     materials: &[arcweave_core::MaterialProfile],
     mesh_opts: &MeshExportOptions,
-    spec_out: &Path,
-    stl_out: &Path,
-    glb_out: &Path,
+    render_opts: &render::RenderOptions,
+    paths: &DemoOutputPaths<'_>,
 ) -> Result<(), String> {
     let ir = run_pipeline(spec, machine, materials).map_err(|e| e.to_string())?;
     if !ir.diagnostics.ok {
@@ -343,22 +374,22 @@ fn write_demo_assets(
 
     let spec_bytes = serde_json::to_vec_pretty(spec)
         .map_err(|e| format!("failed to serialize spec: {e}"))?;
-    fs::write(spec_out, &spec_bytes)
-        .map_err(|e| format!("failed to write {}: {e}", spec_out.display()))?;
+    fs::write(paths.spec_out, &spec_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", paths.spec_out.display()))?;
     println!(
         "Wrote {} ({:.1} KiB)",
-        spec_out.display(),
+        paths.spec_out.display(),
         spec_bytes.len() as f64 / 1024.0
     );
 
     let stl_bytes = StlMeshExporter
         .export_mesh(&ir, mesh_opts)
         .map_err(|e| e.to_string())?;
-    fs::write(stl_out, &stl_bytes)
-        .map_err(|e| format!("failed to write {}: {e}", stl_out.display()))?;
+    fs::write(paths.stl_out, &stl_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", paths.stl_out.display()))?;
     println!(
         "Wrote {} ({:.1} KiB, {} segments)",
-        stl_out.display(),
+        paths.stl_out.display(),
         stl_bytes.len() as f64 / 1024.0,
         ir.diagnostics.summary.segment_count
     );
@@ -366,12 +397,23 @@ fn write_demo_assets(
     let glb_bytes = GlbMeshExporter
         .export_mesh(&ir, mesh_opts)
         .map_err(|e| e.to_string())?;
-    fs::write(glb_out, &glb_bytes)
-        .map_err(|e| format!("failed to write {}: {e}", glb_out.display()))?;
+    fs::write(paths.glb_out, &glb_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", paths.glb_out.display()))?;
     println!(
         "Wrote {} ({:.1} KiB)",
-        glb_out.display(),
+        paths.glb_out.display(),
         glb_bytes.len() as f64 / 1024.0
+    );
+
+    let png_bytes = render::render_toolpath_png(&ir, render_opts)?;
+    fs::write(paths.png_out, &png_bytes)
+        .map_err(|e| format!("failed to write {}: {e}", paths.png_out.display()))?;
+    println!(
+        "Wrote {} ({:.1} KiB, {}x{} PNG)",
+        paths.png_out.display(),
+        png_bytes.len() as f64 / 1024.0,
+        render_opts.width,
+        render_opts.height
     );
 
     Ok(())

@@ -15,5 +15,7 @@ path = "src/main.rs"
 arcweave-core.workspace = true
 arcweave-formats.workspace = true
 arcweave-solidcraft-common.workspace = true
+crc32fast.workspace = true
+flate2.workspace = true
 serde_json.workspace = true
 wit-component.workspace = true
