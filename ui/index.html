@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,11 +10,15 @@
       <div class="brand">
         <h1 class="brand-title">ArcWeave Studio</h1>
         <span id="version-badge" class="pill">v0.1.0 WASM</span>
-        <span class="pill pill-local">100 % Local in Browser</span>
+        <span class="pill pill-local" data-i18n="localPill">100 % Local in Browser</span>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button id="lang-de-btn" class="lang-btn" type="button">DE</button>
+          <button id="lang-en-btn" class="lang-btn" type="button">EN</button>
+        </div>
       </div>
       <div class="safety-strip" role="note">
-        <strong>Use at Your Own Risk:</strong>
-        <span>
+        <strong data-i18n="safetyPrefix">Use at Your Own Risk:</strong>
+        <span data-i18n="safetyText">
           Non-planar X/Y/Z toolpaths move simultaneously — always verify G-code in a previewer &amp;
           match your printer profile, Z-offset, and head clearance before printing (AS IS).
         </span>
@@ -24,40 +28,46 @@
     <div class="workspace">
       <aside class="sidebar">
         <section class="card">
-          <h2 class="card-title">Setup &amp; Profiles</h2>
+          <h2 class="card-title" data-i18n="setupTitle">Setup &amp; Profiles</h2>
           <div class="field">
-            <label for="generator-select">Generator</label>
+            <label for="generator-select" data-i18n="generatorLabel">Generator</label>
             <select id="generator-select"></select>
           </div>
           <div class="field">
-            <label for="machine-select">Machine Profile</label>
+            <label for="machine-select" data-i18n="machineLabel">Machine Profile</label>
             <select id="machine-select"></select>
           </div>
           <label id="profile-dropzone" class="dropzone">
             <input id="profile-file-input" type="file" accept=".gcode,.3mf,.gcode.3mf" />
-            Drop or choose your own <code>.gcode</code> / <code>.gcode.3mf</code> export to import
-            printer bounds &amp; templates locally
+            <span data-i18n="dropzoneHint">
+              Drop or choose your own .gcode / .gcode.3mf export to import printer bounds &amp;
+              templates locally
+            </span>
           </label>
           <div id="profile-status" class="finding finding-info" hidden></div>
           <div class="field">
-            <label for="material-select">Primary Material (T0)</label>
+            <label for="material-select" data-i18n="materialLabel">Primary Material (T0)</label>
             <select id="material-select"></select>
           </div>
           <div class="field" id="secondary-material-field" hidden>
-            <label for="secondary-material-select">Secondary Material (T1)</label>
+            <label for="secondary-material-select" data-i18n="secondaryMaterialLabel">
+              Secondary Material (T1)
+            </label>
             <select id="secondary-material-select"></select>
           </div>
         </section>
 
         <section class="card">
-          <h2 class="card-title">Generator Parameters</h2>
+          <h2 class="card-title" data-i18n="paramsTitle">Generator Parameters</h2>
           <div id="params-container"></div>
         </section>
 
         <section class="card">
-          <h2 class="card-title">Contour / SVG Outline (Optional)</h2>
+          <h2 class="card-title" data-i18n="contourTitle">Contour / SVG Outline (Optional)</h2>
           <div class="field">
-            <label for="svg-outline-input">SVG Path Data (XY mm around origin)</label>
+            <label for="svg-outline-input" data-i18n="svgLabel">
+              SVG Path Data (XY mm around origin)
+            </label>
             <textarea
               id="svg-outline-input"
               rows="2"
@@ -67,22 +77,24 @@
         </section>
 
         <section class="card">
-          <h2 class="card-title">Export</h2>
+          <h2 class="card-title" data-i18n="exportTitle">Export</h2>
           <div class="export-grid">
             <button id="export-gcode-btn" class="btn btn-primary" type="button">.gcode</button>
             <button id="export-3mf-btn" class="btn btn-primary" type="button">.gcode.3mf</button>
             <button id="export-stl-btn" class="btn" type="button">Strand .stl</button>
             <button id="export-glb-btn" class="btn" type="button">Heatmap .glb</button>
           </div>
-          <button id="export-spec-btn" class="btn" type="button">Download ProjectSpec .json</button>
+          <button id="export-spec-btn" class="btn" type="button" data-i18n="exportSpecBtn">
+            Download ProjectSpec .json
+          </button>
         </section>
 
         <section class="card">
-          <h2 class="card-title">Weitere Projekte &amp; Links</h2>
+          <h2 class="card-title" data-i18n="projectsTitle">Weitere Projekte &amp; Links</h2>
           <div id="related-projects" class="projects-list"></div>
-          <div class="disclaimer-footer">
-            Dual-licensed <code>MIT OR Apache-2.0</code>. Clean-room engine running offline in
-            WebAssembly — no uploads, no telemetry. Provided <strong>AS IS</strong> without warranty.
+          <div class="disclaimer-footer" data-i18n="disclaimerFooter">
+            Dual-licensed MIT OR Apache-2.0. Clean-room engine running offline in WebAssembly — no
+            uploads, no telemetry. Provided AS IS without warranty.
           </div>
         </section>
       </aside>
@@ -90,13 +102,13 @@
       <main class="viewport">
         <div class="viewport-toolbar">
           <div class="toolbar-group">
-            <label for="heatmap-select">Heatmap:</label>
+            <label for="heatmap-select" data-i18n="heatmapLabel">Heatmap:</label>
             <select id="heatmap-select">
-              <option value="flow">Volumetric Flow (mm³/s)</option>
-              <option value="speed">Print Speed (mm/s)</option>
-              <option value="overhang">Overhang Angle (°)</option>
-              <option value="collision">Collision Margin (mm)</option>
-              <option value="role">Segment Role</option>
+              <option value="flow" data-i18n="heatmapFlow">Volumetric Flow (mm³/s)</option>
+              <option value="speed" data-i18n="heatmapSpeed">Print Speed (mm/s)</option>
+              <option value="overhang" data-i18n="heatmapOverhang">Overhang Angle (°)</option>
+              <option value="collision" data-i18n="heatmapCollision">Collision Margin (mm)</option>
+              <option value="role" data-i18n="heatmapRole">Segment Role</option>
             </select>
             <span class="legend-bar" aria-hidden="true"></span>
             <span id="legend-range">0.0 – 12.0</span>
@@ -104,9 +116,11 @@
           <div class="toolbar-group">
             <label class="checkbox-row">
               <input id="toggle-travel" type="checkbox" checked />
-              Travel Moves
+              <span data-i18n="travelMoves">Travel Moves</span>
             </label>
-            <button id="reset-view-btn" class="btn" type="button">Reset View</button>
+            <button id="reset-view-btn" class="btn" type="button" data-i18n="resetView">
+              Reset View
+            </button>
           </div>
         </div>
 
@@ -114,18 +128,45 @@
 
         <footer class="bottom-bar">
           <div class="scrubber-row">
-            <button id="play-btn" class="btn" type="button">Play</button>
-            <input id="scrubber" type="range" min="1" max="100" value="100" />
-            <span id="scrubber-label" class="scrubber-label">0 / 0 seg</span>
+            <button id="play-btn" class="btn btn-primary" type="button">Play</button>
+            <div class="layer-step-group">
+              <button id="prev-layer-btn" class="btn btn-icon" type="button">◀</button>
+              <button id="next-layer-btn" class="btn btn-icon" type="button">▶</button>
+            </div>
+            <label class="speed-control">
+              <span data-i18n="speedLabel">Speed:</span>
+              <select id="play-speed">
+                <option value="slowest" data-i18n="speedSlowest">0.1× (Very Slow)</option>
+                <option value="slow" data-i18n="speedSlow">0.3× (Slow)</option>
+                <option value="normal" selected data-i18n="speedNormal">1× (Normal)</option>
+                <option value="fast" data-i18n="speedFast">3× (Fast)</option>
+                <option value="layer" data-i18n="speedLayer">Layer-by-Layer</option>
+              </select>
+            </label>
+            <input id="scrubber" type="range" min="0" max="1" step="1" value="1" />
+            <span id="scrubber-label" class="scrubber-label">0 / 0</span>
+          </div>
+          <div id="playback-hint" class="playback-hint" data-i18n="playbackHint">
+            Click anywhere on 3D view or press Space: Play/Pause · ← / →: Step layer
           </div>
           <div class="kpi-strip">
             <div class="kpi-items">
-              <div class="kpi-item"><span>Segments:</span><strong id="kpi-segments">—</strong></div>
-              <div class="kpi-item"><span>Est. Time:</span><strong id="kpi-time">—</strong></div>
-              <div class="kpi-item"><span>Filament:</span><strong id="kpi-filament">—</strong></div>
-              <div class="kpi-item"><span>Max Flow:</span><strong id="kpi-flow">—</strong></div>
+              <div class="kpi-item">
+                <span data-i18n="kpiSegments">Segments:</span><strong id="kpi-segments">—</strong>
+              </div>
+              <div class="kpi-item">
+                <span data-i18n="kpiTime">Est. Time:</span><strong id="kpi-time">—</strong>
+              </div>
+              <div class="kpi-item">
+                <span data-i18n="kpiFilament">Filament:</span><strong id="kpi-filament">—</strong>
+              </div>
+              <div class="kpi-item">
+                <span data-i18n="kpiFlow">Max Flow:</span><strong id="kpi-flow">—</strong>
+              </div>
             </div>
-            <span id="preflight-badge" class="status-badge status-ok">Loading WASM…</span>
+            <span id="preflight-badge" class="status-badge status-ok" data-i18n="loadingWasm">
+              Loading WASM…
+            </span>
           </div>
           <div id="findings-list" class="findings-list"></div>
         </footer>

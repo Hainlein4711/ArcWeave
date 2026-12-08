@@ -1,8 +1,10 @@
+import type { Lang } from "./i18n";
+
 export interface RelatedProject {
-  title: string;
-  subtitle: string;
+  title: Record<Lang, string>;
+  subtitle: Record<Lang, string>;
   url: string;
-  badge?: string;
+  badge?: Record<Lang, string>;
 }
 
 /**
@@ -12,21 +14,30 @@ export interface RelatedProject {
  */
 export const RELATED_PROJECTS: RelatedProject[] = [
   // {
-  //   title: "Rasur App",
-  //   subtitle: "Weiteres Projekt — bald direkt auf dieser VPS verlinkt",
+  //   title: { de: "Rasur App", en: "Shave App" },
+  //   subtitle: {
+  //     de: "Weiteres Projekt — bald direkt auf dieser VPS verlinkt",
+  //     en: "Sibling project — hosted on this VPS",
+  //   },
   //   url: "https://example.com/rasur",
-  //   badge: "Weiteres Projekt",
+  //   badge: { de: "Weiteres Projekt", en: "More" },
   // },
   {
-    title: "ArcWeave auf GitHub",
-    subtitle: "Quellcode, Schemas, Releases & CLI (MIT OR Apache-2.0)",
+    title: { de: "ArcWeave auf GitHub", en: "ArcWeave on GitHub" },
+    subtitle: {
+      de: "Quellcode, Schemas, Releases & CLI (MIT OR Apache-2.0)",
+      en: "Source code, schemas, releases & CLI (MIT OR Apache-2.0)",
+    },
     url: "https://github.com/Hainlein4711/ArcWeave",
-    badge: "Open Source",
+    badge: { de: "Open Source", en: "Open Source" },
   },
   {
-    title: "SolidCraft Plugins",
-    subtitle: "Direkte CAD-Integration (.sc) über WASM-Komponenten",
+    title: { de: "SolidCraft Plugins", en: "SolidCraft Plugins" },
+    subtitle: {
+      de: "Direkte CAD-Integration (.sc) über WASM-Komponenten",
+      en: "Direct CAD integration (.sc) via WASM components",
+    },
     url: "https://github.com/Hainlein4711/ArcWeave/blob/main/docs/SOLIDCRAFT-ANLEITUNG.md",
-    badge: "CAD",
+    badge: { de: "CAD", en: "CAD" },
   },
 ];

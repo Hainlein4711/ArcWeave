@@ -13,18 +13,43 @@ export class ToolpathViewer {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly resizeObserver: ResizeObserver;
+  private readonly nozzleMesh: THREE.Mesh;
 
   private extrudeLines: THREE.LineSegments | null = null;
   private travelLines: THREE.LineSegments | null = null;
   private currentIr: ToolpathIR | null = null;
   private currentMode: HeatmapMode = "flow";
-  private visibleFraction = 1;
+  private visibleExtrudeCount = 0;
   private showTravel = true;
-  private extrudeVertexCount = 0;
-  private travelVertexCount = 0;
+  private extrudeSegmentCount = 0;
+  private travelCountAtExtrude: number[] = [0];
+  private extrudeEndpoints = new Float32Array(0);
+  private layerStops: number[] = [];
   private centerOffset = new THREE.Vector3();
   private boundingRadius = 40;
   private animId = 0;
+
+  private onCanvasClick: (() => void) | null = null;
+  private downX = 0;
+  private downY = 0;
+  private downTime = 0;
+
+  private readonly handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.button === 0) {
+      this.downX = ev.clientX;
+      this.downY = ev.clientY;
+      this.downTime = performance.now();
+    }
+  };
+
+  private readonly handlePointerUp = (ev: PointerEvent): void => {
+    if (ev.button !== 0 || !this.onCanvasClick) return;
+    const dist = Math.hypot(ev.clientX - this.downX, ev.clientY - this.downY);
+    const elapsed = performance.now() - this.downTime;
+    if (dist < 5 && elapsed < 350) {
+      this.onCanvasClick();
+    }
+  };
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -53,6 +78,17 @@ export class ToolpathViewer {
     axes.position.set(0, 0.05, 0);
     this.scene.add(axes);
 
+    const nozzleGeom = new THREE.ConeGeometry(1.15, 3.8, 14);
+    nozzleGeom.rotateX(Math.PI);
+    nozzleGeom.translate(0, 1.9, 0);
+    const nozzleMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    this.nozzleMesh = new THREE.Mesh(nozzleGeom, nozzleMat);
+    this.nozzleMesh.visible = false;
+    this.scene.add(this.nozzleMesh);
+
+    this.renderer.domElement.addEventListener("pointerdown", this.handlePointerDown);
+    this.renderer.domElement.addEventListener("pointerup", this.handlePointerUp);
+
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(host);
 
@@ -64,10 +100,16 @@ export class ToolpathViewer {
     animate();
   }
 
+  setOnCanvasClick(handler: (() => void) | null): void {
+    this.onCanvasClick = handler;
+  }
+
   setToolpath(ir: ToolpathIR, mode: HeatmapMode, refitCamera = false): HeatmapRange {
     this.currentIr = ir;
     this.currentMode = mode;
     const range = this.rebuildGeometry();
+    this.visibleExtrudeCount = this.extrudeSegmentCount;
+    this.applyDrawRanges();
     if (refitCamera) {
       this.resetCamera();
     }
@@ -75,8 +117,12 @@ export class ToolpathViewer {
   }
 
   setHeatmapMode(mode: HeatmapMode): HeatmapRange {
+    const prevCount = this.visibleExtrudeCount;
     this.currentMode = mode;
-    return this.rebuildGeometry();
+    const range = this.rebuildGeometry();
+    this.visibleExtrudeCount = Math.min(prevCount, this.extrudeSegmentCount);
+    this.applyDrawRanges();
+    return range;
   }
 
   setShowTravel(show: boolean): void {
@@ -86,8 +132,19 @@ export class ToolpathViewer {
     }
   }
 
-  setVisibleFraction(fraction: number): void {
-    this.visibleFraction = Math.max(0, Math.min(1, fraction));
+  getTotalExtrudeSegments(): number {
+    return this.extrudeSegmentCount;
+  }
+
+  getLayerStops(): number[] {
+    return this.layerStops;
+  }
+
+  setVisibleSegments(extrudeCount: number): void {
+    this.visibleExtrudeCount = Math.max(
+      0,
+      Math.min(this.extrudeSegmentCount, Math.round(extrudeCount))
+    );
     this.applyDrawRanges();
   }
 
@@ -101,8 +158,12 @@ export class ToolpathViewer {
 
   dispose(): void {
     cancelAnimationFrame(this.animId);
+    this.renderer.domElement.removeEventListener("pointerdown", this.handlePointerDown);
+    this.renderer.domElement.removeEventListener("pointerup", this.handlePointerUp);
     this.resizeObserver.disconnect();
     this.disposeMeshes();
+    this.nozzleMesh.geometry.dispose();
+    (this.nozzleMesh.material as THREE.Material).dispose();
     this.controls.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -135,6 +196,10 @@ export class ToolpathViewer {
     this.disposeMeshes();
     const ir = this.currentIr;
     if (!ir) {
+      this.extrudeSegmentCount = 0;
+      this.travelCountAtExtrude = [0];
+      this.extrudeEndpoints = new Float32Array(0);
+      this.layerStops = [];
       return { label: "—" };
     }
 
@@ -154,18 +219,30 @@ export class ToolpathViewer {
     const extPositions: number[] = [];
     const extColors: number[] = [];
     const travPositions: number[] = [];
+    const endpoints: number[] = [];
+    const travelMap: number[] = [0];
+    const marks: number[] = [];
 
     let cur: [number, number, number] = [0, 0, 0];
+    let extrudeCount = 0;
+    let travelCount = 0;
     const tmpColor = new THREE.Color();
 
     for (let i = 0; i < ir.segments.length; i++) {
       const seg = ir.segments[i];
-      if (seg.kind === "layer_mark" || seg.kind === "tool_change" || seg.kind === "dwell_extrude") {
+      if (seg.kind === "layer_mark") {
+        if (extrudeCount > (marks[marks.length - 1] ?? 0)) {
+          marks.push(extrudeCount);
+        }
+        continue;
+      }
+      if (seg.kind === "tool_change" || seg.kind === "dwell_extrude") {
         continue;
       }
       if (seg.kind === "travel") {
         if (i > 0) {
           this.pushLine(travPositions, cur, seg.end_mm);
+          travelCount++;
         }
         cur = seg.end_mm;
         continue;
@@ -177,16 +254,41 @@ export class ToolpathViewer {
         segmentColor(seg, metric, this.currentMode, minVal, maxVal, tmpColor);
         extColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
         extColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+        endpoints.push(
+          seg.end_mm[0] - this.centerOffset.x,
+          seg.end_mm[2] - this.centerOffset.z,
+          -(seg.end_mm[1] - this.centerOffset.y)
+        );
+        extrudeCount++;
+        travelMap.push(travelCount);
       }
       cur = seg.end_mm;
     }
+
+    if (extrudeCount > 0 && marks[marks.length - 1] !== extrudeCount) {
+      marks.push(extrudeCount);
+    }
+    if (marks.length < 2 && extrudeCount > 0) {
+      marks.length = 0;
+      const syntheticLayers = Math.min(20, extrudeCount);
+      for (let k = 1; k <= syntheticLayers; k++) {
+        const stop = Math.round((k / syntheticLayers) * extrudeCount);
+        if (stop > (marks[marks.length - 1] ?? 0)) {
+          marks.push(stop);
+        }
+      }
+    }
+
+    this.extrudeSegmentCount = extrudeCount;
+    this.travelCountAtExtrude = travelMap;
+    this.extrudeEndpoints = new Float32Array(endpoints);
+    this.layerStops = marks;
 
     const extGeom = new THREE.BufferGeometry();
     extGeom.setAttribute("position", new THREE.Float32BufferAttribute(extPositions, 3));
     extGeom.setAttribute("color", new THREE.Float32BufferAttribute(extColors, 3));
     const extMat = new THREE.LineBasicMaterial({ vertexColors: true });
     this.extrudeLines = new THREE.LineSegments(extGeom, extMat);
-    this.extrudeVertexCount = extPositions.length / 3;
     this.scene.add(this.extrudeLines);
 
     const travGeom = new THREE.BufferGeometry();
@@ -198,7 +300,6 @@ export class ToolpathViewer {
     });
     this.travelLines = new THREE.LineSegments(travGeom, travMat);
     this.travelLines.visible = this.showTravel;
-    this.travelVertexCount = travPositions.length / 3;
     this.scene.add(this.travelLines);
 
     this.applyDrawRanges();
@@ -219,14 +320,22 @@ export class ToolpathViewer {
 
   private applyDrawRanges(): void {
     if (this.extrudeLines) {
-      const pairs = Math.floor(this.extrudeVertexCount / 2);
-      const count = Math.max(0, Math.round(pairs * this.visibleFraction)) * 2;
-      this.extrudeLines.geometry.setDrawRange(0, count);
+      this.extrudeLines.geometry.setDrawRange(0, this.visibleExtrudeCount * 2);
     }
     if (this.travelLines) {
-      const pairs = Math.floor(this.travelVertexCount / 2);
-      const count = Math.max(0, Math.round(pairs * this.visibleFraction)) * 2;
-      this.travelLines.geometry.setDrawRange(0, count);
+      const travCount = this.travelCountAtExtrude[this.visibleExtrudeCount] ?? 0;
+      this.travelLines.geometry.setDrawRange(0, travCount * 2);
+    }
+    if (this.visibleExtrudeCount > 0 && this.visibleExtrudeCount < this.extrudeSegmentCount) {
+      const idx = (this.visibleExtrudeCount - 1) * 3;
+      this.nozzleMesh.position.set(
+        this.extrudeEndpoints[idx],
+        this.extrudeEndpoints[idx + 1],
+        this.extrudeEndpoints[idx + 2]
+      );
+      this.nozzleMesh.visible = true;
+    } else {
+      this.nozzleMesh.visible = false;
     }
   }
 }

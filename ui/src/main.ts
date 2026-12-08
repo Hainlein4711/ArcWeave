@@ -10,6 +10,17 @@ import init, {
   list_generators_json,
   list_presets_json,
 } from "./wasm/arcweave_wasm.js";
+import {
+  detectInitialLang,
+  saveLang,
+  t,
+  translateEnumOption,
+  translateGeneratorName,
+  translateGroup,
+  translateParamLabel,
+  type Lang,
+  type UiKey,
+} from "./i18n";
 import { RELATED_PROJECTS } from "./projects";
 import type {
   GeneratorEntry,
@@ -33,7 +44,19 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T;
 };
 
+type PlaySpeedMode = "slowest" | "slow" | "normal" | "fast" | "layer";
+
+const CONTINUOUS_SEGMENTS_PER_SEC: Record<Exclude<PlaySpeedMode, "layer">, number> = {
+  slowest: 12,
+  slow: 45,
+  normal: 140,
+  fast: 450,
+};
+
+const LAYER_STEP_INTERVAL_MS = 550;
+
 interface StudioState {
+  lang: Lang;
   generators: GeneratorEntry[];
   machines: MachineProfile[];
   materials: MaterialProfile[];
@@ -44,10 +67,13 @@ interface StudioState {
   paramsByGenerator: Record<string, Record<string, number | boolean | string>>;
   svgOutline: string;
   heatmapMode: HeatmapMode;
+  playSpeed: PlaySpeedMode;
   lastIr: ToolpathIR | null;
   lastSpecJson: string;
   lastMachineJson: string;
   lastMaterialsJson: string;
+  lastLegendLabel: string;
+  preflightStatus: "loading" | "ok" | "failed" | "error";
 }
 
 const DEFAULT_DEMO_OVERRIDES: Record<string, Record<string, number | boolean | string>> = {
@@ -97,8 +123,7 @@ function formatDuration(seconds: number): string {
 }
 
 function downloadBlob(bytes: Uint8Array | string, filename: string, mime: string): void {
-  const blobPart: BlobPart =
-    typeof bytes === "string" ? bytes : new Uint8Array(bytes);
+  const blobPart: BlobPart = typeof bytes === "string" ? bytes : new Uint8Array(bytes);
   const blob = new Blob([blobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -112,6 +137,8 @@ function downloadBlob(bytes: Uint8Array | string, filename: string, mime: string
 
 async function bootstrap(): Promise<void> {
   const versionBadge = $<HTMLSpanElement>("version-badge");
+  const langDeBtn = $<HTMLButtonElement>("lang-de-btn");
+  const langEnBtn = $<HTMLButtonElement>("lang-en-btn");
   const preflightBadge = $<HTMLSpanElement>("preflight-badge");
   const generatorSelect = $<HTMLSelectElement>("generator-select");
   const machineSelect = $<HTMLSelectElement>("machine-select");
@@ -128,6 +155,9 @@ async function bootstrap(): Promise<void> {
   const toggleTravel = $<HTMLInputElement>("toggle-travel");
   const resetViewBtn = $<HTMLButtonElement>("reset-view-btn");
   const playBtn = $<HTMLButtonElement>("play-btn");
+  const prevLayerBtn = $<HTMLButtonElement>("prev-layer-btn");
+  const nextLayerBtn = $<HTMLButtonElement>("next-layer-btn");
+  const playSpeedSelect = $<HTMLSelectElement>("play-speed");
   const scrubber = $<HTMLInputElement>("scrubber");
   const scrubberLabel = $<HTMLSpanElement>("scrubber-label");
   const kpiSegments = $<HTMLElement>("kpi-segments");
@@ -142,44 +172,224 @@ async function bootstrap(): Promise<void> {
   const exportGlbBtn = $<HTMLButtonElement>("export-glb-btn");
   const exportSpecBtn = $<HTMLButtonElement>("export-spec-btn");
 
-  renderRelatedProjects(relatedProjects);
-
   const viewer = new ToolpathViewer($<HTMLDivElement>("canvas-host"));
 
-  await init();
-  versionBadge.textContent = `v${arcweave_version()} WASM`;
-
-  const generators = JSON.parse(list_generators_json()) as GeneratorEntry[];
-  const presets = JSON.parse(list_presets_json()) as PresetCatalog;
-
-  const paramsByGenerator: Record<string, Record<string, number | boolean | string>> = {};
-  for (const gen of generators) {
-    paramsByGenerator[gen.metadata.id] = buildDefaultParams(gen);
-  }
-
   const state: StudioState = {
-    generators,
-    machines: presets.machines,
-    materials: presets.materials,
-    selectedGeneratorId: generators[0]?.metadata.id ?? "nonplanar-vase",
-    selectedMachineId: presets.machines[0]?.id ?? "generic-klipper",
-    selectedMaterialId: presets.materials[0]?.id ?? "pla",
-    secondaryMaterialId: presets.materials[1]?.id ?? presets.materials[0]?.id ?? "pla",
-    paramsByGenerator,
+    lang: detectInitialLang(),
+    generators: [],
+    machines: [],
+    materials: [],
+    selectedGeneratorId: "nonplanar-vase",
+    selectedMachineId: "generic-klipper",
+    selectedMaterialId: "pla",
+    secondaryMaterialId: "pla",
+    paramsByGenerator: {},
     svgOutline: "",
     heatmapMode: "flow",
+    playSpeed: "normal",
     lastIr: null,
     lastSpecJson: "",
     lastMachineJson: "",
     lastMaterialsJson: "",
+    lastLegendLabel: "—",
+    preflightStatus: "loading",
   };
+
+  let playing = false;
+  let playRaf = 0;
+  let playCursor = 0;
+  let lastFrameTs = 0;
+  let layerAccumMs = 0;
+
+  function updateScrubberReadout(visibleCount: number): void {
+    const total = viewer.getTotalExtrudeSegments();
+    const stops = viewer.getLayerStops();
+    const locale = state.lang === "de" ? "de-DE" : "en-US";
+    const layerCount = Math.max(stops.length, 1);
+    let activeLayer = 1;
+    if (stops.length > 0) {
+      const idx = stops.findIndex((stop) => visibleCount <= stop);
+      activeLayer = idx >= 0 ? idx + 1 : stops.length;
+    }
+    scrubberLabel.textContent = `${t(state.lang, "layerWord")} ${activeLayer}/${layerCount} · ${visibleCount.toLocaleString(locale)} / ${total.toLocaleString(locale)} ${t(state.lang, "segWord")}`;
+  }
+
+  function setVisibleSegmentCount(count: number): void {
+    const total = viewer.getTotalExtrudeSegments();
+    const clamped = Math.max(0, Math.min(total, Math.round(count)));
+    playCursor = clamped;
+    scrubber.value = String(clamped);
+    viewer.setVisibleSegments(clamped);
+    updateScrubberReadout(clamped);
+  }
+
+  function updatePlayButtonLabel(): void {
+    playBtn.textContent = t(state.lang, playing ? "pause" : "play");
+  }
+
+  function stopPlayback(): void {
+    if (!playing) return;
+    playing = false;
+    cancelAnimationFrame(playRaf);
+    updatePlayButtonLabel();
+  }
+
+  function currentLayerIndex(visibleCount: number): number {
+    const stops = viewer.getLayerStops();
+    if (stops.length === 0) return -1;
+    const idx = stops.findIndex((s) => visibleCount <= s);
+    return idx >= 0 ? idx : stops.length - 1;
+  }
+
+  function stepLayer(delta: -1 | 1): void {
+    stopPlayback();
+    const stops = viewer.getLayerStops();
+    const total = viewer.getTotalExtrudeSegments();
+    if (stops.length === 0 || total === 0) return;
+
+    const cur = Math.round(Number(scrubber.value));
+    if (delta > 0) {
+      const nextStop = stops.find((s) => s > cur);
+      setVisibleSegmentCount(nextStop ?? total);
+    } else {
+      const curIdx = currentLayerIndex(cur);
+      if (curIdx <= 0) {
+        setVisibleSegmentCount(0);
+      } else {
+        setVisibleSegmentCount(stops[curIdx - 1]);
+      }
+    }
+  }
+
+  function startPlayback(): void {
+    const total = viewer.getTotalExtrudeSegments();
+    if (total === 0) return;
+    if (Number(scrubber.value) >= total) {
+      setVisibleSegmentCount(0);
+    } else {
+      playCursor = Number(scrubber.value);
+    }
+    playing = true;
+    lastFrameTs = performance.now();
+    layerAccumMs = 0;
+    updatePlayButtonLabel();
+
+    const tick = (now: number): void => {
+      if (!playing) return;
+      const dtMs = Math.min(Math.max(now - lastFrameTs, 0), 100);
+      lastFrameTs = now;
+      const maxSegs = viewer.getTotalExtrudeSegments();
+      if (maxSegs === 0) {
+        stopPlayback();
+        return;
+      }
+
+      if (state.playSpeed === "layer") {
+        layerAccumMs += dtMs;
+        if (layerAccumMs >= LAYER_STEP_INTERVAL_MS) {
+          layerAccumMs = 0;
+          const stops = viewer.getLayerStops();
+          const cur = Math.round(playCursor);
+          const nextStop = stops.find((s) => s > cur);
+          if (nextStop !== undefined) {
+            setVisibleSegmentCount(nextStop);
+          } else {
+            setVisibleSegmentCount(stops[0] ?? maxSegs);
+          }
+        }
+      } else {
+        const rate = CONTINUOUS_SEGMENTS_PER_SEC[state.playSpeed];
+        playCursor += (rate * dtMs) / 1000;
+        if (playCursor > maxSegs) {
+          playCursor = 1;
+        }
+        const whole = Math.min(maxSegs, Math.max(1, Math.round(playCursor)));
+        scrubber.value = String(whole);
+        viewer.setVisibleSegments(whole);
+        updateScrubberReadout(whole);
+      }
+
+      playRaf = requestAnimationFrame(tick);
+    };
+
+    playRaf = requestAnimationFrame(tick);
+  }
+
+  function togglePlayback(): void {
+    if (playing) {
+      stopPlayback();
+    } else {
+      startPlayback();
+    }
+  }
+
+  function renderFindings(): void {
+    const ir = state.lastIr;
+    if (!ir) return;
+    findingsList.innerHTML = "";
+    for (const f of ir.diagnostics.findings.slice(0, 25)) {
+      const div = document.createElement("div");
+      div.className = `finding finding-${f.severity}`;
+      div.textContent = `[${f.code}] ${f.message}`;
+      findingsList.appendChild(div);
+    }
+    if (ir.diagnostics.findings.length > 25) {
+      const more = document.createElement("div");
+      more.className = "finding finding-info";
+      more.textContent = `… +${ir.diagnostics.findings.length - 25} ${t(state.lang, "moreFindings")}`;
+      findingsList.appendChild(more);
+    }
+  }
+
+  function updatePreflightBadge(): void {
+    if (state.preflightStatus === "loading") {
+      preflightBadge.className = "status-badge status-ok";
+      preflightBadge.textContent = t(state.lang, "loadingWasm");
+    } else if (state.preflightStatus === "ok") {
+      preflightBadge.className = "status-badge status-ok";
+      preflightBadge.textContent = t(state.lang, "preflightOk");
+    } else if (state.preflightStatus === "failed") {
+      preflightBadge.className = "status-badge status-err";
+      preflightBadge.textContent = t(state.lang, "preflightFailed");
+    } else {
+      preflightBadge.className = "status-badge status-err";
+      preflightBadge.textContent = t(state.lang, "preflightError");
+    }
+  }
+
+  function applyStaticTranslations(): void {
+    document.documentElement.lang = state.lang;
+    document.title = t(state.lang, "pageTitle");
+    langDeBtn.classList.toggle("active", state.lang === "de");
+    langEnBtn.classList.toggle("active", state.lang === "en");
+
+    for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) {
+      const key = el.dataset.i18n as UiKey | undefined;
+      if (key) {
+        el.textContent = t(state.lang, key);
+      }
+    }
+
+    prevLayerBtn.title = t(state.lang, "prevLayerTitle");
+    nextLayerBtn.title = t(state.lang, "nextLayerTitle");
+    svgInput.placeholder =
+      state.lang === "de"
+        ? "z. B. M -22 -22 L 22 -22 L 22 22 L -22 22 Z"
+        : "e.g. M -22 -22 L 22 -22 L 22 22 L -22 22 Z";
+
+    legendRange.textContent =
+      state.heatmapMode === "role" ? t(state.lang, "rolesLegend") : state.lastLegendLabel;
+    updatePlayButtonLabel();
+    updatePreflightBadge();
+    updateScrubberReadout(Number(scrubber.value) || 0);
+  }
 
   function populateSelectors(): void {
     generatorSelect.innerHTML = "";
     for (const g of state.generators) {
       const opt = document.createElement("option");
       opt.value = g.metadata.id;
-      opt.textContent = `${g.metadata.name} (${g.metadata.id})`;
+      opt.textContent = `${translateGeneratorName(state.lang, g.metadata.id, g.metadata.name)} (${g.metadata.id})`;
       generatorSelect.appendChild(opt);
     }
     generatorSelect.value = state.selectedGeneratorId;
@@ -209,9 +419,7 @@ async function bootstrap(): Promise<void> {
   }
 
   function currentMachine(): MachineProfile {
-    return (
-      state.machines.find((m) => m.id === state.selectedMachineId) ?? state.machines[0]
-    );
+    return state.machines.find((m) => m.id === state.selectedMachineId) ?? state.machines[0];
   }
 
   function syncSecondaryVisibility(): void {
@@ -244,7 +452,7 @@ async function bootstrap(): Promise<void> {
       groupEl.className = "param-group";
       const heading = document.createElement("div");
       heading.className = "param-group-title";
-      heading.textContent = groupName;
+      heading.textContent = translateGroup(state.lang, groupName);
       groupEl.appendChild(heading);
 
       for (const field of fields) {
@@ -252,6 +460,7 @@ async function bootstrap(): Promise<void> {
         wrapper.className = "field";
         wrapper.title = field.description;
 
+        const labelText = translateParamLabel(state.lang, field.key, field.label);
         const pt = field.param_type;
         if (pt.kind === "boolean") {
           const label = document.createElement("label");
@@ -264,16 +473,16 @@ async function bootstrap(): Promise<void> {
             scheduleGenerate(false);
           });
           label.appendChild(cb);
-          label.appendChild(document.createTextNode(field.label));
+          label.appendChild(document.createTextNode(labelText));
           wrapper.appendChild(label);
         } else if (pt.kind === "enum") {
           const label = document.createElement("label");
-          label.textContent = field.label;
+          label.textContent = labelText;
           const sel = document.createElement("select");
           for (const option of pt.options) {
             const o = document.createElement("option");
             o.value = option;
-            o.textContent = option;
+            o.textContent = translateEnumOption(state.lang, option);
             sel.appendChild(o);
           }
           sel.value = String(values[field.key] ?? pt.default);
@@ -285,7 +494,7 @@ async function bootstrap(): Promise<void> {
           wrapper.appendChild(sel);
         } else {
           const label = document.createElement("label");
-          label.textContent = field.label;
+          label.textContent = labelText;
           if (field.unit) {
             const u = document.createElement("span");
             u.className = "field-unit";
@@ -396,6 +605,7 @@ async function bootstrap(): Promise<void> {
   }
 
   function runGenerate(refitCamera: boolean): void {
+    stopPlayback();
     const { specJson, machineJson, materialsJson } = buildInputs();
     state.lastSpecJson = specJson;
     state.lastMachineJson = machineJson;
@@ -408,48 +618,39 @@ async function bootstrap(): Promise<void> {
       state.lastIr = ir;
 
       const range = viewer.setToolpath(ir, state.heatmapMode, refitCamera);
-      legendRange.textContent = range.label;
+      state.lastLegendLabel = range.label;
+      legendRange.textContent =
+        state.heatmapMode === "role" ? t(state.lang, "rolesLegend") : range.label;
+
+      const totalExt = viewer.getTotalExtrudeSegments();
+      scrubber.min = "0";
+      scrubber.max = String(Math.max(totalExt, 1));
+      setVisibleSegmentCount(totalExt);
 
       const s = ir.diagnostics.summary;
-      kpiSegments.textContent = s.segment_count.toLocaleString();
+      const locale = state.lang === "de" ? "de-DE" : "en-US";
+      kpiSegments.textContent = s.segment_count.toLocaleString(locale);
       kpiTime.textContent = formatDuration(s.estimated_time_s);
       kpiFilament.textContent = `${s.total_filament_g.toFixed(2)} g`;
       kpiFlow.textContent = `${s.max_volumetric_flow_mm3_s.toFixed(2)} mm³/s`;
 
-      scrubber.value = "100";
-      viewer.setVisibleFraction(1);
-      scrubberLabel.textContent = `${s.segment_count} / ${s.segment_count} seg`;
-
       if (ir.diagnostics.ok) {
-        preflightBadge.className = "status-badge status-ok";
-        preflightBadge.textContent = "Preflight OK";
+        state.preflightStatus = "ok";
         exportGcodeBtn.disabled = false;
         export3mfBtn.disabled = false;
       } else {
-        preflightBadge.className = "status-badge status-err";
-        preflightBadge.textContent = "Preflight Failed";
+        state.preflightStatus = "failed";
         exportGcodeBtn.disabled = true;
         export3mfBtn.disabled = true;
       }
+      updatePreflightBadge();
+      renderFindings();
 
-      findingsList.innerHTML = "";
-      for (const f of ir.diagnostics.findings.slice(0, 25)) {
-        const div = document.createElement("div");
-        div.className = `finding finding-${f.severity}`;
-        div.textContent = `[${f.code}] ${f.message}`;
-        findingsList.appendChild(div);
-      }
-      if (ir.diagnostics.findings.length > 25) {
-        const more = document.createElement("div");
-        more.className = "finding finding-info";
-        more.textContent = `… and ${ir.diagnostics.findings.length - 25} more findings`;
-        findingsList.appendChild(more);
-      }
       exportStlBtn.disabled = false;
       exportGlbBtn.disabled = false;
     } catch (err) {
-      preflightBadge.className = "status-badge status-err";
-      preflightBadge.textContent = "Error";
+      state.preflightStatus = "error";
+      updatePreflightBadge();
       exportGcodeBtn.disabled = true;
       export3mfBtn.disabled = true;
       findingsList.innerHTML = "";
@@ -457,6 +658,21 @@ async function bootstrap(): Promise<void> {
       div.className = "finding finding-error";
       div.textContent = err instanceof Error ? err.message : String(err);
       findingsList.appendChild(div);
+    }
+  }
+
+  function applyLanguage(nextLang: Lang): void {
+    state.lang = nextLang;
+    saveLang(nextLang);
+    applyStaticTranslations();
+    populateSelectors();
+    renderParamForm();
+    renderRelatedProjects(relatedProjects, state.lang);
+    renderFindings();
+    if (state.lastIr) {
+      const s = state.lastIr.diagnostics.summary;
+      const locale = state.lang === "de" ? "de-DE" : "en-US";
+      kpiSegments.textContent = s.segment_count.toLocaleString(locale);
     }
   }
 
@@ -476,18 +692,40 @@ async function bootstrap(): Promise<void> {
 
       profileStatus.hidden = false;
       profileStatus.className = "finding finding-info";
-      profileStatus.textContent = `Imported '${res.profile.name}' (${res.profile.dialect}${
-        res.warnings.length ? `, ${res.warnings.length} warning(s)` : ""
+      profileStatus.textContent = `${t(state.lang, "importedMsg")} '${res.profile.name}' (${res.profile.dialect}${
+        res.warnings.length ? `, ${res.warnings.length} ${t(state.lang, "warningWord")}` : ""
       })`;
       runGenerate(true);
     } catch (err) {
       profileStatus.hidden = false;
       profileStatus.className = "finding finding-error";
-      profileStatus.textContent = `Profile import failed: ${
+      profileStatus.textContent = `${t(state.lang, "importFailedMsg")}: ${
         err instanceof Error ? err.message : String(err)
       }`;
     }
   }
+
+  applyStaticTranslations();
+  renderRelatedProjects(relatedProjects, state.lang);
+
+  await init();
+  versionBadge.textContent = `v${arcweave_version()} WASM`;
+
+  state.generators = JSON.parse(list_generators_json()) as GeneratorEntry[];
+  const presets = JSON.parse(list_presets_json()) as PresetCatalog;
+  state.machines = presets.machines;
+  state.materials = presets.materials;
+  state.selectedGeneratorId = state.generators[0]?.metadata.id ?? "nonplanar-vase";
+  state.selectedMachineId = state.machines[0]?.id ?? "generic-klipper";
+  state.selectedMaterialId = state.materials[0]?.id ?? "pla";
+  state.secondaryMaterialId = state.materials[1]?.id ?? state.materials[0]?.id ?? "pla";
+
+  for (const gen of state.generators) {
+    state.paramsByGenerator[gen.metadata.id] = buildDefaultParams(gen);
+  }
+
+  langDeBtn.addEventListener("click", () => applyLanguage("de"));
+  langEnBtn.addEventListener("click", () => applyLanguage("en"));
 
   generatorSelect.addEventListener("change", () => {
     state.selectedGeneratorId = generatorSelect.value;
@@ -539,7 +777,10 @@ async function bootstrap(): Promise<void> {
 
   heatmapSelect.addEventListener("change", () => {
     state.heatmapMode = heatmapSelect.value as HeatmapMode;
-    legendRange.textContent = viewer.setHeatmapMode(state.heatmapMode).label;
+    const range = viewer.setHeatmapMode(state.heatmapMode);
+    state.lastLegendLabel = range.label;
+    legendRange.textContent =
+      state.heatmapMode === "role" ? t(state.lang, "rolesLegend") : range.label;
   });
 
   toggleTravel.addEventListener("change", () => {
@@ -548,35 +789,35 @@ async function bootstrap(): Promise<void> {
 
   resetViewBtn.addEventListener("click", () => viewer.resetCamera());
 
-  scrubber.addEventListener("input", () => {
-    const frac = Number(scrubber.value) / 100;
-    viewer.setVisibleFraction(frac);
-    const total = state.lastIr?.diagnostics.summary.segment_count ?? 0;
-    scrubberLabel.textContent = `${Math.round(total * frac)} / ${total} seg`;
+  playSpeedSelect.addEventListener("change", () => {
+    state.playSpeed = playSpeedSelect.value as PlaySpeedMode;
+    layerAccumMs = 0;
   });
 
-  let playing = false;
-  let playRaf = 0;
-  const stepPlayback = (): void => {
-    if (!playing) return;
-    let next = Number(scrubber.value) + 0.65;
-    if (next > 100) next = 1;
-    scrubber.value = String(next);
-    const frac = next / 100;
-    viewer.setVisibleFraction(frac);
-    const total = state.lastIr?.diagnostics.summary.segment_count ?? 0;
-    scrubberLabel.textContent = `${Math.round(total * frac)} / ${total} seg`;
-    playRaf = requestAnimationFrame(stepPlayback);
-  };
+  scrubber.addEventListener("input", () => {
+    stopPlayback();
+    setVisibleSegmentCount(Number(scrubber.value));
+  });
 
-  playBtn.addEventListener("click", () => {
-    playing = !playing;
-    playBtn.textContent = playing ? "Pause" : "Play";
-    if (playing) {
-      if (Number(scrubber.value) >= 100) scrubber.value = "1";
-      playRaf = requestAnimationFrame(stepPlayback);
-    } else {
-      cancelAnimationFrame(playRaf);
+  playBtn.addEventListener("click", () => togglePlayback());
+  prevLayerBtn.addEventListener("click", () => stepLayer(-1));
+  nextLayerBtn.addEventListener("click", () => stepLayer(1));
+  viewer.setOnCanvasClick(() => togglePlayback());
+
+  window.addEventListener("keydown", (ev) => {
+    const active = document.activeElement?.tagName;
+    if (active === "INPUT" || active === "TEXTAREA" || active === "SELECT") {
+      return;
+    }
+    if (ev.code === "Space") {
+      ev.preventDefault();
+      togglePlayback();
+    } else if (ev.code === "ArrowLeft") {
+      ev.preventDefault();
+      stepLayer(-1);
+    } else if (ev.code === "ArrowRight") {
+      ev.preventDefault();
+      stepLayer(1);
     }
   });
 
@@ -634,7 +875,7 @@ async function bootstrap(): Promise<void> {
   runGenerate(true);
 }
 
-function renderRelatedProjects(container: HTMLElement): void {
+function renderRelatedProjects(container: HTMLElement, lang: Lang): void {
   container.innerHTML = "";
   for (const item of RELATED_PROJECTS) {
     const a = document.createElement("a");
@@ -645,9 +886,9 @@ function renderRelatedProjects(container: HTMLElement): void {
 
     const left = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = item.title;
+    title.textContent = item.title[lang];
     const sub = document.createElement("small");
-    sub.textContent = item.subtitle;
+    sub.textContent = item.subtitle[lang];
     left.appendChild(title);
     left.appendChild(sub);
     a.appendChild(left);
@@ -655,7 +896,7 @@ function renderRelatedProjects(container: HTMLElement): void {
     if (item.badge) {
       const badge = document.createElement("span");
       badge.className = "pill";
-      badge.textContent = item.badge;
+      badge.textContent = item.badge[lang];
       a.appendChild(badge);
     }
 
@@ -667,7 +908,7 @@ void bootstrap().catch((err) => {
   const badge = document.getElementById("preflight-badge");
   if (badge) {
     badge.className = "status-badge status-err";
-    badge.textContent = "Init Failed";
+    badge.textContent = t(detectInitialLang(), "initFailed");
   }
   const list = document.getElementById("findings-list");
   if (list) {
