@@ -122,8 +122,8 @@ pub fn run_pipeline(
             [0.0; 3]
         };
 
-        for idx in range.start..range.end {
-            let seg = &ir.segments[idx];
+        for (offset, seg) in ir.segments[range.start..range.end].iter().enumerate() {
+            let idx = range.start + offset;
             if idx > 0 || seg.kind != SegmentKind::Travel {
                 let d = distance_3d(pos, seg.end_mm);
                 if seg.speed_mm_s > 1e-6 {
@@ -148,8 +148,7 @@ pub fn run_pipeline(
             && dur < min_req_time
         {
             let factor = dur / min_req_time;
-            for idx in range.start..range.end {
-                let seg = &mut ir.segments[idx];
+            for seg in &mut ir.segments[range.start..range.end] {
                 if seg.kind == SegmentKind::Extrude {
                     let scaled = (seg.speed_mm_s * factor).max(min_slowdown_speed);
                     if scaled < seg.speed_mm_s - 1e-6 {
