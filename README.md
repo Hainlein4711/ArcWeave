@@ -3,6 +3,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](#workspace-layout)
 [![Status: v0.1 Experimental](https://img.shields.io/badge/Status-v0.1%20Experimental%20%28Early%20Release%29-yellow.svg)](#roadmap)
+[![Live Preview: ArcWeave Studio](https://img.shields.io/badge/Live%20Preview-ArcWeave%20Studio-2ea44f.svg)](https://srv1320820.hstgr.cloud/arcweave/)
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
@@ -208,6 +209,8 @@ python bindings/python/arcweave.py
 ```
 
 ### Quickstart (Browser Studio — 100 % Local WASM + Three.js)
+
+**Live Test Preview:** Try ArcWeave Studio directly in your browser at **[https://srv1320820.hstgr.cloud/arcweave/](https://srv1320820.hstgr.cloud/arcweave/)** *(100 % client-side WASM — temporary test URL)*.
 
 ```sh
 # 1. Build browser WebAssembly bindings (requires wasm-bindgen 0.2.129 matching Cargo.lock)
