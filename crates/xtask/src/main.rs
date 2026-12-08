@@ -75,14 +75,14 @@ fn build_solidcraft() -> Result<(), String> {
         &release_dir.join("arcweave_solidcraft.wasm"),
         &root.join("plugins").join("arcweave"),
         "arcweave.wasm",
-        &dist_dir.join("arcweave-solidcraft.zip"),
+        &dist_dir.join("arcweave.zip"),
     )?;
 
     package_plugin(
         &release_dir.join("arcweave_solidcraft_export.wasm"),
         &root.join("plugins").join("arcweave-export"),
         "arcweave-export.wasm",
-        &dist_dir.join("arcweave-export-solidcraft.zip"),
+        &dist_dir.join("arcweave-export.zip"),
     )?;
 
     Ok(())

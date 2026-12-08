@@ -13,8 +13,9 @@ All notable changes to **ArcWeave** are documented in this file.
 - **Phase 2 — SolidCraft Plugins (`craft:plugin@0.2.0`):**
   - `arcweave` command plugin (`configure`, `diagnostics`, `save-machine-profile`) with `.sc` design storage (`storage@0.1`), user-wide profiles (`user-storage@0.1`), and `inspect.measure` dimension derivation.
   - `arcweave-export` exporter plugin (`gcode`, `gcode3mf`, `strand-stl`, `strand-glb`).
-  - `arcweave-xtask`: `build-solidcraft` WASM Component encoder & `.zip` packager.
+  - `arcweave-xtask`: `build-solidcraft` WASM Component encoder & `<id>.zip` packager (`arcweave.zip`, `arcweave-export.zip`) with `updates.github` auto-update manifest support.
 - **Phase 3 — Ecosystem & Polish:**
+  - `hybrid-vessel` generator (closed non-planar base transitioning into an open free-strand lattice crown with reinforcing top rim rings), horizontal cross-section presets (`circle`, `squircle`, `polygon`, `flower`, `oval`), `nonplanar_start_z_mm`, `flat_top_rim`, and summarized unsupported-span preflight warnings.
   - `strand-wall` free-strand lattice generator with solidification pacing & unsupported-span warnings.
   - Multi-extruder support (`tool_id > 0`) with `generic-dual-corexy` asymmetric head envelopes.
   - Pure-Rust SVG path `d` outline parser (`svg.rs`), binary glTF 2.0 heatmap exporter (`GlbMeshExporter`), slicer `post-process` mode, browser WASM bindings (`arcweave-wasm`), C-ABI library + `arcweave.h` (`arcweave-ffi`), Python `ctypes` wrapper (`bindings/python/arcweave.py`), Moonraker CLI upload (`upload-moonraker`), 3MF metadata/MD5 preservation, and SolidCraft `storage.get` / `sketch.inspect` coupling.

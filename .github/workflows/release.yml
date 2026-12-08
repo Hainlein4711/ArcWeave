@@ -23,7 +23,8 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bin: arcweave.exe
-            archive: arcweave-cli-windows-x86_64.zip
+            # Prefix with cli- so the archive name does not collide with SolidCraft's arcweave* plugin ZIP matching.
+            archive: cli-arcweave-windows-x86_64.zip
           - os: macos-latest
             target: aarch64-apple-darwin
             bin: arcweave
@@ -65,8 +66,8 @@ jobs:
         with:
           name: solidcraft-plugins
           path: |
-            dist/arcweave-solidcraft.zip
-            dist/arcweave-export-solidcraft.zip
+            dist/arcweave.zip
+            dist/arcweave-export.zip
 
   publish-release:
     needs: [build-cli, build-solidcraft-plugins]
@@ -80,7 +81,22 @@ jobs:
         run: |
           cd artifacts
           sha256sum * > SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+      # SolidCraft auto-updates look up <id>.zip and tharje/solidcraft-plugins matches the first release
+      # asset starting with <id>; uploading arcweave.zip before arcweave-export.zip keeps order deterministic.
+      - name: Publish Release with arcweave.zip first
+        uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          files: artifacts/arcweave.zip
           generate_release_notes: true
+      - name: Upload arcweave-export.zip
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/arcweave-export.zip
+      - name: Upload CLI archives and SHA256SUMS.txt
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/arcweave-cli-linux-x86_64.tar.gz
+            artifacts/arcweave-cli-macos-arm64.tar.gz
+            artifacts/cli-arcweave-windows-x86_64.zip
+            artifacts/SHA256SUMS.txt

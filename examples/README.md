@@ -17,7 +17,7 @@ Ready-to-open **SolidCraft** design files, **CLI project specifications**, and *
 - **[`demo-strand-wall-preview.sc`](solidcraft/demo-strand-wall-preview.sc)** — Centered 3D extruded strand mesh (`ArcWeaveStrandWall`) imported directly into a SolidCraft scene so you can orbit and inspect the woven non-planar strands immediately without slicing first.
 
 #### Quick Walkthrough in SolidCraft
-1. Install both plugins (`dist/arcweave-solidcraft.zip` and `dist/arcweave-export-solidcraft.zip`) via **Preferences › Plugins › Install plugin…**.
+1. Install both plugins (`dist/arcweave.zip` and `dist/arcweave-export.zip`) via **Preferences › Plugins › Install plugin…**.
 2. Open any `.sc` file under `examples/solidcraft/` in SolidCraft.
 3. Click **Export** and choose **`arcweave-export`** (`.gcode`, `.gcode3mf`, `.awstl`, or `.awglb`). With `use_saved_config` enabled (default), the exporter picks up the embedded `ARCWEAVE_SPEC_V1` preset automatically—or type `Outline` into `sketch_name` to project the design's 2D sketch contour instead.
 4. Optionally run **ArcWeave › Configure** or **ArcWeave › Diagnostics** to tweak parameters (`use_design_dimensions`, `wave_amplitude_mm`, `twist_deg`, `fields_per_rev`) and run preflight collision/flow checks.

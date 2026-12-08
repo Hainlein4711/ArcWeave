@@ -3,6 +3,7 @@
   "name": "ArcWeave Exporter",
   "version": "0.1.0",
   "description": "Export non-planar G-code, .gcode.3mf containers, strand preview STLs, and flow-heatmap GLBs from SolidCraft. Verify G-code before printing; use at your own risk.",
+  "updates": { "github": "Hainlein4711/ArcWeave" },
   "capabilities": ["formats@0.2"],
   "$defs": {
     "generator": {

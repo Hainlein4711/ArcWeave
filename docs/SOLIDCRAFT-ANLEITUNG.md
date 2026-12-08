@@ -13,8 +13,8 @@ ArcWeave besteht in SolidCraft aus zwei getrennten WebAssembly-Plugins (`craft:p
 
 | Plugin-ID | Anzeigename | Paket in `dist/` | Aufgabe |
 | --- | --- | --- | --- |
-| `arcweave` | **ArcWeave** | `dist/arcweave-solidcraft.zip` | Command-Plugin: Parameter im Design speichern (`configure`), Vorabprüfung ausführen (`diagnostics`) und eigene Druckerprofile sichern (`save-machine-profile`). |
-| `arcweave-export` | **ArcWeave Exporter** | `dist/arcweave-export-solidcraft.zip` | Exporter-Plugin: Erzeugt druckbaren G-Code, `.gcode.3mf`-Container, Strang-Vorschau-STLs und Flow-Heatmap-GLBs. |
+| `arcweave` | **ArcWeave** | `dist/arcweave.zip` | Command-Plugin: Parameter im Design speichern (`configure`), Vorabprüfung ausführen (`diagnostics`) und eigene Druckerprofile sichern (`save-machine-profile`). |
+| `arcweave-export` | **ArcWeave Exporter** | `dist/arcweave-export.zip` | Exporter-Plugin: Erzeugt druckbaren G-Code, `.gcode.3mf`-Container, Strang-Vorschau-STLs und Flow-Heatmap-GLBs. |
 
 Alle registrierten Einträge:
 
@@ -43,14 +43,15 @@ cargo run -p arcweave-xtask -- build-solidcraft
 
 Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--release`), kodiert sie als WebAssembly Components und schreibt zwei fertige ZIP-Archive (inkl. `plugin.json`, `.wasm` und `icons/*.svg`):
 
-- `dist/arcweave-solidcraft.zip`
-- `dist/arcweave-export-solidcraft.zip`
+- `dist/arcweave.zip`
+- `dist/arcweave-export.zip`
 
 ### In SolidCraft installieren oder aktualisieren
 
-1. In SolidCraft **Preferences › Plugins › Install plugin…** öffnen.
-2. Nacheinander `dist/arcweave-solidcraft.zip` und `dist/arcweave-export-solidcraft.zip` auswählen und die angezeigten Berechtigungen bestätigen.
-3. Nach einem Update überschreibt SolidCraft das Paket unter `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows) und aktualisiert die zugehörige Freigabe unter `.grants\`.
+1. Lade `arcweave.zip` und `arcweave-export.zip` aus den [GitHub Releases](https://github.com/Hainlein4711/ArcWeave/releases) herunter (oder baue sie wie oben lokal unter `dist/`).
+2. In SolidCraft **Preferences › Plugins › Install plugin…** öffnen.
+3. Nacheinander `arcweave.zip` und `arcweave-export.zip` auswählen und die angezeigten Berechtigungen bestätigen.
+4. Nach einem Update überschreibt SolidCraft das Paket unter `%LOCALAPPDATA%\SolidCraft\plugins\` (Windows) und aktualisiert die zugehörige Freigabe unter `.grants\`. Beide Manifeste enthalten `"updates": { "github": "Hainlein4711/ArcWeave" }`, sodass SolidCraft (ab v0.49) künftige Releases automatisch auf den Plugin-Karten anbietet.
 
 ---
 
@@ -169,8 +170,8 @@ Den echten Installations- und Prüfstatus kannst du jederzeit lokal im Terminal 
 # 1. Manifest, Icons, Limits, Berechtigungen und WIT-Schnittstelle prüfen
 solidcraft-cli plugin check plugins/arcweave
 solidcraft-cli plugin check plugins/arcweave-export
-solidcraft-cli plugin check dist/arcweave-solidcraft.zip
-solidcraft-cli plugin check dist/arcweave-export-solidcraft.zip
+solidcraft-cli plugin check dist/arcweave.zip
+solidcraft-cli plugin check dist/arcweave-export.zip
 
 # 2. Alle Testfälle auf dem echten SolidCraft-Host ausführen
 solidcraft-cli plugin test plugins/arcweave --require-cases --json
@@ -180,4 +181,4 @@ solidcraft-cli plugin test plugins/arcweave-export --require-cases --json
 echo '[{"command":"plugin.grants"}]' | solidcraft-cli run - --results --keep-plugin-approvals
 ```
 
-Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-Läufe `failed: 0` (5 Tests für `arcweave`, 4 Tests für `arcweave-export`) und `plugin.grants` für beide Plugins `"status": "current"`.
+Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-Läufe `failed: 0` (6 Tests für `arcweave`, 4 Tests für `arcweave-export`) und `plugin.grants` für beide Plugins `"status": "current"`.
