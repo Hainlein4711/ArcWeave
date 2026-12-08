@@ -6,6 +6,9 @@
 
 **Printer-agnostic, non-planar 3D printing toolpath engine in Rust (`MIT OR Apache-2.0`). Built with a portable core for SolidCraft plugins, CLI & slicer post-processing, Klipper, and WebAssembly.**
 
+> [!WARNING]
+> **Safety & Hardware Disclaimer (Use at Your Own Risk):** Non-planar and free-strand 3D toolpaths move X, Y, and Z simultaneously and can collide with the print bed, printed geometry, or gantry if your `MachineProfile`, print-head collision envelope, Z-offset, or start/end G-code are incorrect. Built-in preflight checks are best-effort aids, not a safety guarantee. Always inspect generated G-code in a previewer, supervise dry runs and initial prints, and never leave a printer unattended. All software and generated outputs are provided **"AS IS"** without warranty of any kind (`MIT OR Apache-2.0`).
+
 ---
 
 ## Overview

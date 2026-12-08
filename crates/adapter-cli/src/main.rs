@@ -341,6 +341,7 @@ fn print_usage() {
           arcweave import-profile --in <file.gcode|file.gcode.3mf> --out <profile.json> [--name <label>]\n  \
           arcweave generate --spec <spec.json> [--machine <file>|--machine-preset <id>] [--material <file>|--material-preset <id[,id2]>] --out <out-file> [--report <report.json>]\n  \
           arcweave post-process --in <file.gcode> [--out <file.gcode>]\n  \
-          arcweave upload-moonraker --host <http://ip:7125> --in <file.gcode> [--filename <remote.gcode>] [--api-key <key>] [--start]\n"
+          arcweave upload-moonraker --host <http://ip:7125> --in <file.gcode> [--filename <remote.gcode>] [--api-key <key>] [--start]\n\n\
+        DISCLAIMER: Non-planar G-code can cause hardware collisions if misconfigured. Always verify G-code before printing; provided AS IS at your own risk.\n"
     );
 }

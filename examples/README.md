@@ -2,6 +2,9 @@
 
 Ready-to-open **SolidCraft** design files, **CLI project specifications**, and **compact 3D strand preview meshes** (`.stl` / `.glb` / `.png`) demonstrating non-planar wave vases (`nonplanar-vase`) and interwoven free-strand lattice walls (`strand-wall`).
 
+> [!WARNING]
+> Example specs target generic presets (`generic-klipper`, `pla`). Always adapt coordinates, Z-offsets, temperatures, and print-head clearances to your own printer and inspect generated G-code in a previewer before printing (provided **"AS IS"**, use at your own risk).
+
 | Non-Planar Wave Vase (`nonplanar-vase`) | Free-Strand Woven Lattice (`strand-wall`) |
 | --- | --- |
 | ![ArcWeave Non-Planar Wave Vase](preview/demo-wave-vase.png) | ![ArcWeave Free-Strand Lattice Wall](preview/demo-strand-wall.png) |

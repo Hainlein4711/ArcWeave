@@ -2,6 +2,9 @@
 
 Diese Anleitung beschreibt Installation, Workflow, Parameter, eigene Druckerprofile, den Export sowie Tipps für die Nutzung mit dem eingebauten KI-Chat in **SolidCraft**.
 
+> [!WARNING]
+> **Sicherheitshinweis & Haftungsausschluss (Nutzung auf eigene Gefahr):** Nicht-planare und freitragende 3D-Werkzeugbahnen bewegen X-, Y- und Z-Achse gleichzeitig und können bei unpassendem Druckerprofil, fehlerhafter Druckkopf-Hüllkurve, falschem Z-Offset oder ungeeignetem Start-/End-G-Code zu Düsen-, Druckbett- oder Portalkollisionen führen. Die integrierten Preflight-Prüfungen sind rein unterstützende Kontrollen ohne Sicherheitsgarantie. Prüfe erzeugten G-Code vor dem Druck immer im G-Code-Viewer, überwache erste Läufe/Trockentests direkt am Drucker und lasse keinen Druck unbeaufsichtigt. Software und erzeugte Ausgaben werden **„wie besehen“ („AS IS“)** ohne Gewährleistung gemäß `MIT OR Apache-2.0` bereitgestellt.
+
 ---
 
 ## 1. Die beiden Plugins im Überblick

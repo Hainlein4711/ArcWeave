@@ -2,7 +2,7 @@
   "id": "arcweave",
   "name": "ArcWeave",
   "version": "0.1.0",
-  "description": "Printer-agnostic non-planar 3D printing toolpath generator and preflight diagnostics.",
+  "description": "Printer-agnostic non-planar 3D printing toolpath generator and preflight diagnostics. Verify G-code before printing; use at your own risk.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1"],
   "$defs": {
     "generator": {
