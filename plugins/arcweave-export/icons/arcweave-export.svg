@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>ArcWeave Export</title>
+  <path d="M10 48 C18 39 26 39 32 48 C38 57 46 57 54 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10 34 C18 25 26 25 32 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  <path d="M40 28 L40 10 M32 18 L40 10 L48 18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M52 24 L52 36 L34 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

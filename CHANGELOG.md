@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to **ArcWeave** are documented in this file.
+
+## [0.1.0] - 2026-12-08
+
+### Added
+- **Phase 0 — Architecture & Schemas:** Printer-agnostic 5-layer hexagonal design (`docs/ARCHITECTURE.md`), dual license (`MIT OR Apache-2.0`), website/ecosystem plan (`docs/WEB-AND-ECOSYSTEM.md`), and Draft 2020-12 JSON Schemas (`schemas/*.schema.json`).
+- **Phase 1 — Core, Formats & CLI MVP:**
+  - `arcweave-core`: `ToolpathIR`, `nonplanar-vase` & `strand-calib` generators, volumetric flow throttling, automatic layer-time slowdown, 3D `HeightField` collision checks (`ConeCylinder` & `LayeredPolygon`), clean-room machine/material presets.
+  - `arcweave-formats`: pure-Rust ZIP reader/writer, `UniversalProfileImporter` for `.gcode`/`.gcode.3mf`, `marlin`/`klipper`/`rrf`/`gcode3mf` dialect writers, `Gcode3mfPacker`, and binary `StlMeshExporter`.
+  - `arcweave-cli`: `list-generators`, `list-presets`, `sample-spec`, `import-profile`, `generate`.
+- **Phase 2 — SolidCraft Plugins (`craft:plugin@0.2.0`):**
+  - `arcweave` command plugin (`configure`, `diagnostics`, `save-machine-profile`) with `.sc` design storage (`storage@0.1`), user-wide profiles (`user-storage@0.1`), and `inspect.measure` dimension derivation.
+  - `arcweave-export` exporter plugin (`gcode`, `gcode3mf`, `strand-stl`, `strand-glb`).
+  - `arcweave-xtask`: `build-solidcraft` WASM Component encoder & `.zip` packager.
+- **Phase 3 — Ecosystem & Polish:**
+  - `strand-wall` free-strand lattice generator with solidification pacing & unsupported-span warnings.
+  - Multi-extruder support (`tool_id > 0`) with `generic-dual-corexy` asymmetric head envelopes.
+  - Pure-Rust SVG path `d` outline parser (`svg.rs`), binary glTF 2.0 heatmap exporter (`GlbMeshExporter`), slicer `post-process` mode, browser WASM bindings (`arcweave-wasm`), C-ABI library + `arcweave.h` (`arcweave-ffi`), Python `ctypes` wrapper (`bindings/python/arcweave.py`), Moonraker CLI upload (`upload-moonraker`), 3MF metadata/MD5 preservation, and SolidCraft `storage.get` / `sketch.inspect` coupling.

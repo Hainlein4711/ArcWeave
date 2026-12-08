@@ -1,6 +1,8 @@
+pub mod base64_io;
 pub mod error;
 pub mod glb;
 pub mod importer;
+pub mod md5;
 pub mod postprocess;
 pub mod stl;
 pub mod threemf;
@@ -10,6 +12,7 @@ pub mod zip_io;
 pub use error::FormatError;
 pub use glb::GlbMeshExporter;
 pub use importer::{ImportedProfile, ProfileImporter, UniversalProfileImporter};
+pub use md5::md5_hex;
 pub use postprocess::{PostProcessSummary, postprocess_gcode};
 pub use stl::{MeshExportOptions, MeshExporter, StlMeshExporter};
 pub use threemf::{ContainerPacker, Gcode3mfPacker};
@@ -53,7 +56,7 @@ mod tests {
             output_target: OutputTarget::Gcode,
             safety: SafetyOptions::default(),
         };
-        let ir = run_pipeline(&spec, &machine, &[material.clone()]).unwrap();
+        let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
         (machine, material, ir)
     }
 
@@ -199,5 +202,66 @@ PRINT_END
         assert_eq!(summary.extrude_moves, 2);
         assert!(pp_str.contains("ARCWEAVE POST-PROCESS REPORT"));
         assert!(pp_str.contains("ARCWEAVE NON-PLANAR CROWN SPLICE"));
+    }
+
+    #[test]
+    fn md5_matches_rfc1321_vectors_and_base64_roundtrips() {
+        assert_eq!(md5_hex(b""), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            md5_hex(b"message digest"),
+            "f96b697d7cb7938d525a2f31aaf161d0"
+        );
+
+        let payload = b"ArcWeave Base64 round-trip 12345!";
+        let enc = base64_io::encode_base64(payload);
+        let dec = base64_io::decode_base64(&enc).unwrap();
+        assert_eq!(dec, payload);
+    }
+
+    #[test]
+    fn threemf_import_repack_preserves_metadata_and_writes_md5() {
+        let (_machine, material, ir) = sample_ir();
+        let seed_gcode = b"G28\nM109 S215\nM190 S60\nG1 X10 Y10 Z0.2 E1.0 F1200\nM84\n";
+        let seed_3mf = write_zip(&[
+            ZipEntry {
+                name: "[Content_Types].xml".into(),
+                data: b"<?xml version=\"1.0\"?><Types></Types>".to_vec(),
+            },
+            ZipEntry {
+                name: "Metadata/slice_info.config".into(),
+                data: b"<config><header/></config>".to_vec(),
+            },
+            ZipEntry {
+                name: "Metadata/plate_1.gcode".into(),
+                data: seed_gcode.to_vec(),
+            },
+        ])
+        .unwrap();
+
+        let imported = UniversalProfileImporter.import_profile(&seed_3mf).unwrap();
+        let mut imported_machine = imported.profile;
+        // Ensure clean placeholder values exist
+        imported_machine.templates.end_gcode = "M84".to_string();
+
+        let gcode = GenericDialectWriter::for_machine(&imported_machine)
+            .write_gcode(&ir, &imported_machine, &[material])
+            .unwrap();
+        let repacked = Gcode3mfPacker
+            .pack(&gcode, &ir, &imported_machine)
+            .unwrap();
+
+        let entries = read_zip(&repacked).unwrap();
+        let slice_info = entries
+            .iter()
+            .find(|e| e.name == "Metadata/slice_info.config")
+            .expect("preserved slice_info.config missing");
+        assert_eq!(slice_info.data, b"<config><header/></config>");
+
+        let md5_entry = entries
+            .iter()
+            .find(|e| e.name == "Metadata/plate_1.gcode.md5")
+            .expect("plate_1.gcode.md5 missing");
+        assert_eq!(String::from_utf8_lossy(&md5_entry.data), md5_hex(&gcode));
     }
 }

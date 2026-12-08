@@ -80,6 +80,7 @@ dependencies = [
  "arcweave-core",
  "arcweave-formats",
  "arcweave-solidcraft-common",
+ "serde_json",
  "wit-bindgen",
 ]
 

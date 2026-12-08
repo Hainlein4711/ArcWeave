@@ -1,11 +1,17 @@
+use std::collections::BTreeMap;
+
 use arcweave_core::model::{
     BedSpec, BuildVolume, ExtruderSpec, FanChannel, FanConfig, FanScale, FirmwareDialect,
     HeadEnvelope, Kinematics, LifecycleTemplates, MachineProfile, Origin, Provenance, RetractSpec,
     SCHEMA_VERSION, SourceFormat, SourceKind, Vec3Offset,
 };
+use serde_json::Value;
 
+use crate::base64_io::encode_base64;
 use crate::error::FormatError;
-use crate::zip_io::read_zip;
+use crate::zip_io::{ZipEntry, read_zip};
+
+const MAX_PRESERVED_ENTRY_BYTES: usize = 512 * 1024;
 
 /// Result returned by a `ProfileImporter`, containing the inferred profile and review notes.
 #[derive(Debug, Clone)]
@@ -33,7 +39,7 @@ impl ProfileImporter for UniversalProfileImporter {
 
     fn import_profile(&self, bytes: &[u8]) -> Result<ImportedProfile, FormatError> {
         let is_zip = bytes.starts_with(b"PK\x03\x04");
-        let (gcode_text, source_format) = if is_zip {
+        let (gcode_text, source_format, container_meta) = if is_zip {
             let entries = read_zip(bytes)?;
             let gcode_entry = entries
                 .iter()
@@ -46,19 +52,56 @@ impl ProfileImporter for UniversalProfileImporter {
                 .ok_or_else(|| {
                     FormatError::ImportFailed("no .gcode file found inside .3mf archive".into())
                 })?;
+            let meta = extract_preserved_container_metadata(&entries);
             (
                 String::from_utf8_lossy(&gcode_entry.data).into_owned(),
                 SourceFormat::Gcode3mf,
+                meta,
             )
         } else {
             (
                 String::from_utf8_lossy(bytes).into_owned(),
                 SourceFormat::Gcode,
+                None,
             )
         };
 
-        parse_gcode_into_profile(&gcode_text, source_format)
+        let mut imported = parse_gcode_into_profile(&gcode_text, source_format)?;
+        imported.profile.templates.container_metadata = container_meta;
+        Ok(imported)
     }
+}
+
+fn extract_preserved_container_metadata(entries: &[ZipEntry]) -> Option<BTreeMap<String, Value>> {
+    let mut preserved = serde_json::Map::new();
+    for entry in entries {
+        let lower = entry.name.to_ascii_lowercase();
+        if lower.ends_with(".gcode")
+            || lower.ends_with(".gcode.md5")
+            || lower.ends_with("arcweave_diagnostics.json")
+            || lower.ends_with(".png")
+            || lower.ends_with(".jpg")
+            || lower.ends_with(".jpeg")
+            || entry.data.len() > MAX_PRESERVED_ENTRY_BYTES
+        {
+            continue;
+        }
+        let keep = lower == "[content_types].xml"
+            || lower.ends_with(".rels")
+            || lower.ends_with(".model")
+            || lower.ends_with(".config")
+            || lower.ends_with(".xml")
+            || lower.ends_with(".json");
+        if keep {
+            preserved.insert(entry.name.clone(), Value::String(encode_base64(&entry.data)));
+        }
+    }
+    if preserved.is_empty() {
+        return None;
+    }
+    let mut map = BTreeMap::new();
+    map.insert("preserved_entries".to_string(), Value::Object(preserved));
+    Some(map)
 }
 
 fn parse_gcode_into_profile(

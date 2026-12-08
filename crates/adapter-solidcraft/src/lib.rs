@@ -5,7 +5,8 @@ wit_bindgen::generate!({
 
 use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset};
 use arcweave_solidcraft_common::{
-    PluginParams, build_spec_and_profiles, parse_design_bounds, run_diagnostics,
+    PluginParams, build_spec_and_profiles, encode_spec_note, parse_design_bounds,
+    parse_sketch_outline, parse_spec_from_notes_json, run_diagnostics,
 };
 use craft::plugin::types::{FieldFailure, PluginError};
 use craft::plugin::{commands, control, log, user_storage};
@@ -40,6 +41,7 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
     } else {
         None
     };
+    let sketch_outline = read_sketch_outline(params.sketch_name.as_deref());
 
     let custom_machine = load_custom_machine(params.machine_preset.as_deref())?;
     control::progress(0.45, "Generating non-planar toolpath & diagnostics");
@@ -49,6 +51,7 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
         design_bounds,
         saved_spec.as_ref(),
         custom_machine,
+        sketch_outline,
     )
     .map_err(|e| invalid_input("params", e))?;
 
@@ -58,6 +61,29 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
     control::progress(0.85, "Saving ArcWeave specification in design");
     let storage_args = json!({ "document": payload.spec }).to_string();
     commands::run("storage.set", &storage_args)?;
+    let note_text = encode_spec_note(&payload.spec).map_err(|e| invalid_input("note", e))?;
+    let existing_note_id = commands::run("note.list", "{}")
+        .ok()
+        .and_then(|raw| parse_spec_from_notes_json(&raw))
+        .map(|(id, _)| id)
+        .filter(|id| !id.is_null());
+    if let Some(note_id) = existing_note_id {
+        let update_args = json!({
+            "note": note_id,
+            "text": note_text,
+            "hidden": true,
+        })
+        .to_string();
+        commands::run("note.update", &update_args)?;
+    } else {
+        let add_args = json!({
+            "anchor": [0.0, 0.0, 0.0],
+            "text": note_text,
+            "hidden": true,
+        })
+        .to_string();
+        commands::run("note.add", &add_args)?;
+    }
 
     log::log(
         log::Level::Info,
@@ -83,6 +109,7 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
     } else {
         None
     };
+    let sketch_outline = read_sketch_outline(params.sketch_name.as_deref());
 
     let custom_machine = load_custom_machine(
         params
@@ -96,6 +123,7 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
         design_bounds,
         saved_spec.as_ref(),
         custom_machine,
+        sketch_outline,
     )
     .map_err(|e| invalid_input("params", e))?;
 
@@ -152,6 +180,12 @@ fn read_saved_spec() -> Option<ProjectSpec> {
 fn read_design_bounds() -> Option<arcweave_solidcraft_common::DesignBounds> {
     let raw = commands::run("inspect.measure", "{}").ok()?;
     parse_design_bounds(&raw)
+}
+
+fn read_sketch_outline(sketch_name: Option<&str>) -> Option<Vec<[f64; 3]>> {
+    let name = sketch_name.map(str::trim).filter(|s| !s.is_empty())?;
+    let raw = commands::run("sketch.inspect", &json!({ "sketch": name }).to_string()).ok()?;
+    parse_sketch_outline(&raw)
 }
 
 fn load_custom_machine(machine_id: Option<&str>) -> Result<Option<MachineProfile>, PluginError> {

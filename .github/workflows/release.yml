@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-cli:
+    name: Build CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: arcweave
+            archive: arcweave-cli-linux-x86_64.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: arcweave.exe
+            archive: arcweave-cli-windows-x86_64.zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: arcweave
+            archive: arcweave-cli-macos-arm64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release CLI
+        run: cargo build --release --target ${{ matrix.target }} -p arcweave-cli
+      - name: Package CLI artifact
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+            7z a "release-artifacts/${{ matrix.archive }}" "target/${{ matrix.target }}/release/${{ matrix.bin }}"
+          else
+            tar -czf "release-artifacts/${{ matrix.archive }}" -C "target/${{ matrix.target }}/release" "${{ matrix.bin }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: release-artifacts/${{ matrix.archive }}
+
+  build-solidcraft-plugins:
+    name: Build SolidCraft Plugins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build SolidCraft WASM Components
+        run: cargo run -p arcweave-xtask -- build-solidcraft
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solidcraft-plugins
+          path: |
+            dist/arcweave-solidcraft.zip
+            dist/arcweave-export-solidcraft.zip
+
+  publish-release:
+    needs: [build-cli, build-solidcraft-plugins]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

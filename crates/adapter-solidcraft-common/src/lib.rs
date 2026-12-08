@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use arcweave_core::model::{
     DiagnosticFinding, DiagnosticSummary, GeometryInput, GeometryRole, MachineProfile,
-    MaterialProfile, OutputTarget, ProjectSpec, SafetyOptions, ToolAssignment, SCHEMA_VERSION,
+    MaterialProfile, OutputTarget, ProjectSpec, ToolAssignment, SCHEMA_VERSION,
 };
 use arcweave_core::{find_machine_preset, find_material_preset, run_pipeline};
 use arcweave_formats::{
@@ -36,7 +36,9 @@ pub struct PluginParams {
     pub bottom_layers: Option<u32>,
     pub segments_per_rev: Option<u32>,
     pub svg_outline: Option<String>,
+    pub sketch_name: Option<String>,
     pub use_design_dimensions: Option<bool>,
+    pub use_saved_config: Option<bool>,
     pub custom_machine_json: Option<String>,
 }
 
@@ -118,6 +120,66 @@ fn parse_vec3(v: &Value) -> Option<[f64; 3]> {
     Some([arr[0].as_f64()?, arr[1].as_f64()?, arr[2].as_f64()?])
 }
 
+/// Parses SolidCraft's `sketch.inspect` JSON response into an ordered XY-plane outline (`[x, y, 0.0]`).
+/// Prefers `profiles_3d[0]` when present and falls back to `points` (skipping the fixed `"origin"` anchor).
+pub fn parse_sketch_outline(sketch_json: &str) -> Option<Vec<[f64; 3]>> {
+    let val: Value = serde_json::from_str(sketch_json).ok()?;
+
+    if let Some(profiles) = val.get("profiles_3d").and_then(|v| v.as_array())
+        && let Some(first_loop) = profiles.first().and_then(|v| v.as_array())
+    {
+        let pts: Vec<[f64; 3]> = first_loop.iter().filter_map(parse_point_any).collect();
+        if pts.len() >= 3 {
+            return Some(pts);
+        }
+    }
+
+    if let Some(points) = val.get("points").and_then(|v| v.as_array()) {
+        let mut pts: Vec<[f64; 3]> = Vec::new();
+        for p in points {
+            if p.get("id").and_then(|v| v.as_str()) == Some("origin") {
+                continue;
+            }
+            let coord = p
+                .get("world")
+                .and_then(parse_point_any)
+                .or_else(|| p.get("at").and_then(parse_point_any))
+                .or_else(|| parse_point_any(p));
+            if let Some(pt) = coord {
+                let duplicate = pts.last().is_some_and(|prev| {
+                    (prev[0] - pt[0]).abs() < 1e-6 && (prev[1] - pt[1]).abs() < 1e-6
+                });
+                if !duplicate {
+                    pts.push(pt);
+                }
+            }
+        }
+        if pts.len() >= 3 {
+            return Some(pts);
+        }
+    }
+
+    None
+}
+
+fn parse_point_any(v: &Value) -> Option<[f64; 3]> {
+    if let Some(arr) = v.as_array() {
+        if arr.len() >= 3 {
+            return Some([arr[0].as_f64()?, arr[1].as_f64()?, arr[2].as_f64()?]);
+        }
+        if arr.len() == 2 {
+            return Some([arr[0].as_f64()?, arr[1].as_f64()?, 0.0]);
+        }
+    }
+    if let Some(obj) = v.as_object() {
+        let x = obj.get("x")?.as_f64()?;
+        let y = obj.get("y")?.as_f64()?;
+        let z = obj.get("z").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        return Some([x, y, z]);
+    }
+    None
+}
+
 /// Compact diagnostic reply well below SolidCraft's 1 MiB command response limit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiagnosticsPayload {
@@ -139,6 +201,7 @@ pub fn build_spec_and_profiles(
     design_bounds: Option<DesignBounds>,
     saved_spec: Option<&ProjectSpec>,
     custom_machine: Option<MachineProfile>,
+    sketch_outline: Option<Vec<[f64; 3]>>,
 ) -> Result<(ProjectSpec, MachineProfile, Vec<MaterialProfile>, bool), String> {
     let generator_id = params
         .generator
@@ -195,14 +258,16 @@ pub fn build_spec_and_profiles(
         derived_from_design = true;
     }
 
-    if let Some(v) = params.height_mm {
-        map.insert("height_mm".into(), json!(v));
-    }
-    if let Some(v) = params.base_radius_mm {
-        map.insert("base_radius_mm".into(), json!(v));
-    }
-    if let Some(v) = params.top_radius_mm {
-        map.insert("top_radius_mm".into(), json!(v));
+    if !derived_from_design {
+        if let Some(v) = params.height_mm {
+            map.insert("height_mm".into(), json!(v));
+        }
+        if let Some(v) = params.base_radius_mm {
+            map.insert("base_radius_mm".into(), json!(v));
+        }
+        if let Some(v) = params.top_radius_mm {
+            map.insert("top_radius_mm".into(), json!(v));
+        }
     }
     if let Some(v) = &params.profile_shape {
         map.insert("profile_shape".into(), json!(v));
@@ -248,6 +313,12 @@ pub fn build_spec_and_profiles(
             role: GeometryRole::Outline,
             svg_path_d: svg.to_string(),
             scale_mm_per_unit: 1.0,
+        }])
+    } else if let Some(points_mm) = sketch_outline.filter(|pts| pts.len() >= 3) {
+        Some(vec![GeometryInput::Polyline3d {
+            role: GeometryRole::Outline,
+            closed: true,
+            points_mm,
         }])
     } else {
         saved_spec.and_then(|s| s.geometry_inputs.clone())
@@ -295,9 +366,7 @@ pub fn build_spec_and_profiles(
         output_target: saved_spec
             .map(|s| s.output_target)
             .unwrap_or(OutputTarget::Gcode3mf),
-        safety: saved_spec
-            .map(|s| s.safety.clone())
-            .unwrap_or_else(SafetyOptions::default),
+        safety: saved_spec.map(|s| s.safety.clone()).unwrap_or_default(),
     };
 
     Ok((spec, machine, materials, derived_from_design))
@@ -381,6 +450,34 @@ pub fn export_bytes(
     }
 }
 
+pub const SAVED_SPEC_NOTE_PREFIX: &str = "ARCWEAVE_SPEC_V1\n";
+
+/// Encodes a [`ProjectSpec`] for storage in a hidden SolidCraft design note.
+pub fn encode_spec_note(spec: &ProjectSpec) -> Result<String, String> {
+    let json = serde_json::to_string(spec)
+        .map_err(|e| format!("failed to serialize ArcWeave spec note: {e}"))?;
+    Ok(format!("{SAVED_SPEC_NOTE_PREFIX}{json}"))
+}
+
+/// Extracts the most recently created ArcWeave spec note `(note_id, ProjectSpec)` from `note.list` JSON.
+pub fn parse_spec_from_notes_json(notes_json: &str) -> Option<(Value, ProjectSpec)> {
+    let val: Value = serde_json::from_str(notes_json).ok()?;
+    let notes = val.get("notes")?.as_array()?;
+    for note in notes.iter().rev() {
+        let Some(text) = note.get("text").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(payload) = text.strip_prefix(SAVED_SPEC_NOTE_PREFIX) else {
+            continue;
+        };
+        if let Ok(spec) = serde_json::from_str::<ProjectSpec>(payload.trim()) {
+            let id = note.get("id").cloned().unwrap_or(Value::Null);
+            return Some((id, spec));
+        }
+    }
+    None
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportFailure {
     InvalidInput(String),
@@ -420,7 +517,7 @@ mod tests {
             size_mm: [36.0, 44.0, 12.0],
         });
         let (spec, machine, materials, derived) =
-            build_spec_and_profiles(&params, bounds, None, None).unwrap();
+            build_spec_and_profiles(&params, bounds, None, None, None).unwrap();
 
         assert!(derived);
         assert_eq!(spec.params.get("height_mm").unwrap().as_f64().unwrap(), 12.0);
@@ -463,9 +560,94 @@ mod tests {
             ..Default::default()
         };
         let (spec, machine, materials, _) =
-            build_spec_and_profiles(&params, None, None, None).unwrap();
+            build_spec_and_profiles(&params, None, None, None, None).unwrap();
         assert_eq!(spec.tool_assignments.len(), 2);
         let diag = run_diagnostics(&spec, &machine, &materials, false).unwrap();
         assert!(diag.ok, "unexpected findings: {:?}", diag.findings);
+    }
+
+    #[test]
+    fn derived_design_dimensions_take_precedence_over_form_defaults() {
+        let params = PluginParams {
+            use_design_dimensions: Some(true),
+            height_mm: Some(60.0),
+            base_radius_mm: Some(30.0),
+            top_radius_mm: Some(38.0),
+            ..Default::default()
+        };
+        let bounds = Some(DesignBounds {
+            size_mm: [50.0, 70.0, 95.0],
+        });
+        let (spec, _, _, derived) =
+            build_spec_and_profiles(&params, bounds, None, None, None).unwrap();
+        assert!(derived);
+        assert_eq!(spec.params.get("height_mm").unwrap().as_f64().unwrap(), 95.0);
+        assert_eq!(spec.params.get("base_radius_mm").unwrap().as_f64().unwrap(), 25.0);
+        assert_eq!(spec.params.get("top_radius_mm").unwrap().as_f64().unwrap(), 25.0);
+
+        // When no bodies are measured, form defaults still apply.
+        let (spec_fallback, _, _, derived_fallback) =
+            build_spec_and_profiles(&params, None, None, None, None).unwrap();
+        assert!(!derived_fallback);
+        assert_eq!(spec_fallback.params.get("height_mm").unwrap().as_f64().unwrap(), 60.0);
+        assert_eq!(spec_fallback.params.get("base_radius_mm").unwrap().as_f64().unwrap(), 30.0);
+        assert_eq!(spec_fallback.params.get("top_radius_mm").unwrap().as_f64().unwrap(), 38.0);
+    }
+
+    #[test]
+    fn parses_sketch_inspect_and_merges_saved_spec() {
+        let sketch_json = r#"{
+            "name": "Outline",
+            "points": [
+                {"id": "origin", "at": [0.0, 0.0], "world": [0.0, 0.0, 0.0]},
+                {"id": "p1", "at": [-20.0, -20.0], "world": [-20.0, -20.0, 0.0]},
+                {"id": "p2", "at": [20.0, -20.0], "world": [20.0, -20.0, 0.0]},
+                {"id": "p3", "at": [20.0, 20.0], "world": [20.0, 20.0, 0.0]},
+                {"id": "p4", "at": [-20.0, 20.0], "world": [-20.0, 20.0, 0.0]}
+            ]
+        }"#;
+        let outline = parse_sketch_outline(sketch_json).unwrap();
+        assert_eq!(outline.len(), 4);
+
+        let saved_params = PluginParams {
+            generator: Some("strand-wall".into()),
+            height_mm: Some(14.0),
+            fields_per_rev: Some(8),
+            rounds: Some(2),
+            bottom_layers: Some(1),
+            ..Default::default()
+        };
+        let (saved_spec, _, _, _) =
+            build_spec_and_profiles(&saved_params, None, None, None, Some(outline)).unwrap();
+
+        let export_params = PluginParams::default();
+        let (merged, _, _, _) =
+            build_spec_and_profiles(&export_params, None, Some(&saved_spec), None, None).unwrap();
+        assert_eq!(merged.generator_id, "strand-wall");
+        assert!(merged.geometry_inputs.is_some());
+        assert_eq!(merged.params.get("height_mm").unwrap().as_f64().unwrap(), 14.0);
+    }
+
+    #[test]
+    fn roundtrips_hidden_spec_note() {
+        let params = PluginParams {
+            generator: Some("nonplanar-vase".into()),
+            height_mm: Some(55.0),
+            ..Default::default()
+        };
+        let (spec, _, _, _) = build_spec_and_profiles(&params, None, None, None, None).unwrap();
+        let encoded = encode_spec_note(&spec).unwrap();
+        assert!(encoded.starts_with(SAVED_SPEC_NOTE_PREFIX));
+
+        let notes_reply = serde_json::json!({
+            "notes": [
+                { "id": 1, "anchor": [0.0, 0.0, 0.0], "hidden": true, "text": encoded }
+            ]
+        })
+        .to_string();
+
+        let (id, decoded) = parse_spec_from_notes_json(&notes_reply).unwrap();
+        assert_eq!(id, serde_json::json!(1));
+        assert_eq!(decoded.params.get("height_mm").unwrap().as_f64().unwrap(), 55.0);
     }
 }

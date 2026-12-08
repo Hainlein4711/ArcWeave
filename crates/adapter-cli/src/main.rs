@@ -1,3 +1,5 @@
+mod moonraker;
+
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -67,6 +69,7 @@ fn run(cmd: &str, args: &[String]) -> Result<(), CliOutcome> {
         "import-profile" => cmd_import_profile(args),
         "generate" => cmd_generate(args),
         "post-process" => cmd_post_process(args),
+        "upload-moonraker" => cmd_upload_moonraker(args),
         other => Err(CliOutcome::Usage(format!("unknown subcommand '{other}'"))),
     }
 }
@@ -292,6 +295,29 @@ fn cmd_post_process(args: &[String]) -> Result<(), CliOutcome> {
     Ok(())
 }
 
+fn cmd_upload_moonraker(args: &[String]) -> Result<(), CliOutcome> {
+    let host = flag_value(args, "--host")?.ok_or_else(|| {
+        CliOutcome::Usage("upload-moonraker requires --host <http://ip:7125>".into())
+    })?;
+    let file_path = flag_value(args, "--in")?
+        .ok_or_else(|| CliOutcome::Usage("upload-moonraker requires --in <file.gcode>".into()))?;
+    let remote_filename = flag_value(args, "--filename")?;
+    let api_key = flag_value(args, "--api-key")?;
+    let start_print = args.iter().any(|a| a == "--start");
+
+    let reply = moonraker::upload_to_moonraker(&moonraker::MoonrakerUploadOptions {
+        host: host.clone(),
+        file_path: file_path.clone(),
+        remote_filename,
+        api_key,
+        start_print,
+    })
+    .map_err(CliOutcome::Runtime)?;
+
+    println!("Uploaded {file_path} to {host} (start={start_print}): {reply}");
+    Ok(())
+}
+
 fn flag_value(args: &[String], flag: &str) -> Result<Option<String>, CliOutcome> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -314,6 +340,7 @@ fn print_usage() {
           arcweave sample-spec [--generator <id>] [--out <spec.json>]\n  \
           arcweave import-profile --in <file.gcode|file.gcode.3mf> --out <profile.json> [--name <label>]\n  \
           arcweave generate --spec <spec.json> [--machine <file>|--machine-preset <id>] [--material <file>|--material-preset <id[,id2]>] --out <out-file> [--report <report.json>]\n  \
-          arcweave post-process --in <file.gcode> [--out <file.gcode>]\n"
+          arcweave post-process --in <file.gcode> [--out <file.gcode>]\n  \
+          arcweave upload-moonraker --host <http://ip:7125> --in <file.gcode> [--filename <remote.gcode>] [--api-key <key>] [--start]\n"
     );
 }

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-test:
+    name: Test, Clippy, WASM & Schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Validate JSON Schemas
+        run: |
+          python3 -c '
+          import glob, json
+          for path in sorted(glob.glob("schemas/*.schema.json")):
+              with open(path, "r", encoding="utf-8") as f:
+                  json.load(f)
+              print("Valid schema:", path)
+          '
+
+      - name: Run Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & FFI tests
+        run: cargo test --workspace
+
+      - name: Verify WASI-free wasm32-unknown-unknown build
+        run: cargo check -p arcweave-core -p arcweave-formats -p arcweave-wasm --target wasm32-unknown-unknown
+
+      - name: Build SolidCraft WASM Component plugins
+        run: cargo run -p arcweave-xtask -- build-solidcraft

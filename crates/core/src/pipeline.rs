@@ -164,8 +164,8 @@ pub fn run_pipeline(
             dur = recompute_range_duration(&ir.segments, range.start, range.end);
         }
 
-        for idx in range.start..range.end {
-            layer_times_per_seg[idx] = Some(dur);
+        for slot in &mut layer_times_per_seg[range.start..range.end] {
+            *slot = Some(dur);
         }
     }
 
@@ -417,8 +417,8 @@ fn recompute_range_duration(segments: &[Segment], start: usize, end: usize) -> f
     } else {
         [0.0; 3]
     };
-    for idx in start..end {
-        let seg = &segments[idx];
+    for (offset, seg) in segments[start..end].iter().enumerate() {
+        let idx = start + offset;
         if idx > 0 || seg.kind != SegmentKind::Travel {
             let d = distance_3d(pos, seg.end_mm);
             if seg.speed_mm_s > 1e-6 {

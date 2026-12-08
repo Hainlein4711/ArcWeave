@@ -3,12 +3,15 @@ wit_bindgen::generate!({
     world: "exporter-plugin",
 });
 
+use arcweave_core::ProjectSpec;
 use arcweave_solidcraft_common::{
     ExportFailure, PluginParams, build_spec_and_profiles, export_bytes, parse_design_bounds,
+    parse_sketch_outline, parse_spec_from_notes_json,
 };
 use craft::plugin::types::{FieldFailure, PluginError};
 use craft::plugin::{commands, control, log};
 use exports::craft::plugin::formats_provider::Guest;
+use serde_json::json;
 
 struct ArcWeaveExporterPlugin;
 
@@ -22,6 +25,12 @@ impl Guest for ArcWeaveExporterPlugin {
         let params =
             PluginParams::from_json_str(&options).map_err(|e| invalid_input("options", e))?;
 
+        let saved_spec = if params.use_saved_config.unwrap_or(true) {
+            read_saved_arcweave_spec()
+        } else {
+            None
+        };
+
         let design_bounds = if params.use_design_dimensions.unwrap_or(false) {
             control::progress(0.25, "Measuring open SolidCraft design");
             commands::run("inspect.measure", "{}")
@@ -31,9 +40,16 @@ impl Guest for ArcWeaveExporterPlugin {
             None
         };
 
-        let (spec, machine, materials, _) =
-            build_spec_and_profiles(&params, design_bounds, None, None)
-                .map_err(|e| invalid_input("options", e))?;
+        let sketch_outline = read_sketch_outline(params.sketch_name.as_deref());
+
+        let (spec, machine, materials, _) = build_spec_and_profiles(
+            &params,
+            design_bounds,
+            saved_spec.as_ref(),
+            None,
+            sketch_outline,
+        )
+        .map_err(|e| invalid_input("options", e))?;
 
         if control::cancelled() {
             return Err(PluginError::Cancelled);
@@ -53,6 +69,17 @@ impl Guest for ArcWeaveExporterPlugin {
 
         Ok(bytes)
     }
+}
+
+fn read_saved_arcweave_spec() -> Option<ProjectSpec> {
+    let raw = commands::run("note.list", "{}").ok()?;
+    parse_spec_from_notes_json(&raw).map(|(_, spec)| spec)
+}
+
+fn read_sketch_outline(sketch_name: Option<&str>) -> Option<Vec<[f64; 3]>> {
+    let name = sketch_name.map(str::trim).filter(|s| !s.is_empty())?;
+    let raw = commands::run("sketch.inspect", &json!({ "sketch": name }).to_string()).ok()?;
+    parse_sketch_outline(&raw)
 }
 
 fn invalid_input(field: &str, reason: impl ToString) -> PluginError {

@@ -1,0 +1,9 @@
+# Third-Party Notices
+
+ArcWeave is a clean-room project dual-licensed under `MIT OR Apache-2.0`.
+
+## SolidCraft Plugin Interface (`craft:plugin@0.2.0`)
+
+- File: `crates/adapter-solidcraft-common/wit/plugin.wit`
+- Source: SolidCraft (`https://github.com/tangency-labs/solidcraft`, `crates/craft-plugin/wit/plugin.wit`)
+- License: `MIT OR Apache-2.0`

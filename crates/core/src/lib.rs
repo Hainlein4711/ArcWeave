@@ -62,7 +62,7 @@ mod tests {
         let machine = find_machine_preset("generic-klipper").unwrap();
         let material = find_material_preset("pla").unwrap();
 
-        let ir1 = run_pipeline(&spec, &machine, &[material.clone()]).unwrap();
+        let ir1 = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
         let ir2 = run_pipeline(&spec, &machine, &[material]).unwrap();
 
         assert_eq!(ir1, ir2);

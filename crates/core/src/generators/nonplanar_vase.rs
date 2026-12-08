@@ -481,6 +481,7 @@ pub(crate) fn empty_ir_with_tools(tools: Vec<ToolEntry>, segments: Vec<Segment>)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn float_field(
     key: &str,
     label: &str,

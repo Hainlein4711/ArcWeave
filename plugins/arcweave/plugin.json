@@ -4,181 +4,344 @@
   "version": "0.1.0",
   "description": "Printer-agnostic non-planar 3D printing toolpath generator and preflight diagnostics.",
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1"],
+  "$defs": {
+    "generator": {
+      "type": "string",
+      "title": "Generator",
+      "x-solidcraft-section": "Setup",
+      "default": "nonplanar-vase",
+      "oneOf": [
+        { "const": "nonplanar-vase", "title": "Non-Planar Vase (spiral sine wave)" },
+        { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
+        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" }
+      ],
+      "description": "Selects the non-planar toolpath generator stored in the SolidCraft document."
+    },
+    "machine_preset": {
+      "type": "string",
+      "title": "Machine Profile",
+      "default": "generic-klipper",
+      "description": "Built-in preset ID (generic-klipper, generic-marlin, generic-rrf, generic-dual-corexy) or a custom profile ID saved via save-machine-profile."
+    },
+    "material_preset": {
+      "type": "string",
+      "title": "Primary Material (Tool 0)",
+      "default": "pla",
+      "oneOf": [
+        { "const": "pla", "title": "PLA" },
+        { "const": "petg", "title": "PETG" },
+        { "const": "tpu", "title": "TPU" },
+        { "const": "abs", "title": "ABS" },
+        { "const": "asa", "title": "ASA" }
+      ],
+      "description": "Primary filament profile assigned to Tool 0 (temperatures, flow cap, cooling ramp)."
+    },
+    "secondary_material_preset": {
+      "type": "string",
+      "title": "Secondary Material (Tool 1)",
+      "default": "",
+      "oneOf": [
+        { "const": "", "title": "None (single extruder)" },
+        { "const": "pla", "title": "PLA" },
+        { "const": "petg", "title": "PETG" },
+        { "const": "tpu", "title": "TPU" },
+        { "const": "abs", "title": "ABS" },
+        { "const": "asa", "title": "ASA" }
+      ],
+      "description": "Optional filament for Tool 1 on multi-extruder profiles such as generic-dual-corexy."
+    },
+    "use_design_dimensions": {
+      "type": "boolean",
+      "title": "Derive dimensions from SolidCraft bodies",
+      "x-solidcraft-section": "Geometry",
+      "default": false,
+      "description": "When enabled and the open SolidCraft design has measurable bodies, derives height and radius from the combined bounding box.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "height_mm": {
+      "type": "number",
+      "title": "Height",
+      "unit": "mm",
+      "default": 60,
+      "minimum": 4,
+      "maximum": 400,
+      "description": "Total Z height of the generated non-planar print.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "use_design_dimensions", "eq": false }
+        ]
+      }
+    },
+    "base_radius_mm": {
+      "type": "number",
+      "title": "Base Radius",
+      "unit": "mm",
+      "default": 30,
+      "minimum": 5,
+      "maximum": 200,
+      "description": "Outer radius at the build plate (Z = 0).",
+      "x-solidcraft-visible-when": {
+        "all": [
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "use_design_dimensions", "eq": false }
+        ]
+      }
+    },
+    "top_radius_mm": {
+      "type": "number",
+      "title": "Top Radius",
+      "unit": "mm",
+      "default": 38,
+      "minimum": 5,
+      "maximum": 200,
+      "description": "Outer radius at the top of the part.",
+      "x-solidcraft-visible-when": {
+        "all": [
+          { "field": "generator", "in": ["nonplanar-vase", "strand-wall"] },
+          { "field": "use_design_dimensions", "eq": false }
+        ]
+      }
+    },
+    "profile_shape": {
+      "type": "string",
+      "title": "Profile Shape",
+      "default": "bulge",
+      "oneOf": [
+        { "const": "cylinder", "title": "Cylinder (straight)" },
+        { "const": "taper", "title": "Taper (linear)" },
+        { "const": "bulge", "title": "Bulge (convex)" },
+        { "const": "hourglass", "title": "Hourglass (concave)" }
+      ],
+      "description": "Vertical radius interpolation curve from Base Radius to Top Radius.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "svg_outline": {
+      "type": "string",
+      "title": "Optional SVG Path Outline (d=...)",
+      "default": "",
+      "description": "Optional SVG path 'd' attribute (in mm) replacing the circular cross-section.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "sketch_name": {
+      "type": "string",
+      "title": "Optional SolidCraft Sketch Name",
+      "default": "",
+      "description": "Reads an existing SolidCraft sketch outline (e.g. Sketch1) via sketch.inspect.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "wave_amplitude_mm": {
+      "type": "number",
+      "title": "Non-Planar Wave Amplitude",
+      "x-solidcraft-section": "Wave & Twist",
+      "unit": "mm",
+      "default": 1.8,
+      "minimum": 0,
+      "maximum": 12,
+      "description": "Peak vertical Z-modulation amplitude along each helical turn. Checked against the nozzle head collision envelope.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase"]
+      }
+    },
+    "wave_count": {
+      "type": "integer",
+      "title": "Waves per Revolution",
+      "default": 6,
+      "minimum": 1,
+      "maximum": 24,
+      "description": "Number of full sine-wave cycles per 360° turn.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase"]
+      }
+    },
+    "twist_deg": {
+      "type": "number",
+      "title": "Total Twist",
+      "unit": "deg",
+      "default": 90,
+      "minimum": -720,
+      "maximum": 720,
+      "description": "Cumulative angular rotation of waves or weave columns from bottom to top.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "segments_per_rev": {
+      "type": "integer",
+      "title": "Segments per Revolution",
+      "default": 96,
+      "minimum": 24,
+      "maximum": 360,
+      "description": "Angular discretization density per 360° revolution.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase"]
+      }
+    },
+    "rounds": {
+      "type": "integer",
+      "title": "Strand Wall Rounds",
+      "x-solidcraft-section": "Strand Weave",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 3,
+      "description": "Number of interwoven free-strand wall passes per row.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["strand-wall"]
+      }
+    },
+    "fields_per_rev": {
+      "type": "integer",
+      "title": "Strand Fields per Revolution",
+      "default": 12,
+      "minimum": 4,
+      "maximum": 48,
+      "description": "Number of lattice cells around the circumference.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["strand-wall"]
+      }
+    },
+    "layer_height_mm": {
+      "type": "number",
+      "title": "Layer Height",
+      "x-solidcraft-section": "Extrusion & Speed",
+      "unit": "mm",
+      "default": 0.24,
+      "minimum": 0.08,
+      "maximum": 0.8,
+      "description": "Nominal vertical layer pitch used for volumetric extrusion calculation.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-calib"]
+      }
+    },
+    "line_width_mm": {
+      "type": "number",
+      "title": "Line Width",
+      "x-solidcraft-section": "Extrusion & Speed",
+      "unit": "mm",
+      "default": 0.6,
+      "minimum": 0.25,
+      "maximum": 2.0,
+      "description": "Extrusion bead width used together with layer height and speed to enforce volumetric flow caps."
+    },
+    "speed_mm_s": {
+      "type": "number",
+      "title": "Print Speed",
+      "unit": "mm/s",
+      "default": 45,
+      "minimum": 5,
+      "maximum": 300,
+      "description": "Nominal print feedrate before automatic volumetric flow capping and minimum layer-time slowdown.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    },
+    "bottom_layers": {
+      "type": "integer",
+      "title": "Solid Bottom Layers",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": ["nonplanar-vase", "strand-wall"]
+      }
+    }
+  },
   "runtime": {
     "module": "arcweave.wasm",
     "data_format": 1,
-    "commands": ["inspect.measure", "storage.get", "storage.set"],
+    "commands": ["inspect.measure", "sketch.inspect", "storage.get", "storage.set", "note.list", "note.add", "note.update"],
     "entries": [
       {
         "name": "configure",
         "effect": "edit",
         "input_schema": {
           "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-sections": "collapsible",
+          "x-solidcraft-icon": "icons/arcweave.svg",
+          "additionalProperties": false,
           "properties": {
-            "generator": {
-              "type": "string",
-              "title": "Generator",
-              "enum": ["nonplanar-vase", "strand-wall", "strand-calib"],
-              "default": "nonplanar-vase"
-            },
-            "machine_preset": {
-              "type": "string",
-              "title": "Machine Profile",
-              "default": "generic-klipper"
-            },
-            "material_preset": {
-              "type": "string",
-              "title": "Primary Material (Tool 0)",
-              "enum": ["pla", "petg", "tpu", "abs", "asa"],
-              "default": "pla"
-            },
-            "secondary_material_preset": {
-              "type": "string",
-              "title": "Secondary Material (Tool 1, Dual-Extruder)",
-              "enum": ["", "pla", "petg", "tpu", "abs", "asa"],
-              "default": ""
-            },
-            "use_design_dimensions": {
-              "type": "boolean",
-              "title": "Derive dimensions from SolidCraft bodies",
-              "default": false
-            },
-            "svg_outline": {
-              "type": "string",
-              "title": "Optional SVG Path Outline (d=...)",
-              "default": ""
-            },
-            "height_mm": {
-              "type": "number",
-              "title": "Height",
-              "unit": "mm",
-              "default": 60,
-              "minimum": 4,
-              "maximum": 400
-            },
-            "base_radius_mm": {
-              "type": "number",
-              "title": "Base Radius",
-              "unit": "mm",
-              "default": 30,
-              "minimum": 5,
-              "maximum": 200
-            },
-            "top_radius_mm": {
-              "type": "number",
-              "title": "Top Radius",
-              "unit": "mm",
-              "default": 38,
-              "minimum": 5,
-              "maximum": 200
-            },
-            "profile_shape": {
-              "type": "string",
-              "title": "Profile Shape",
-              "enum": ["cylinder", "taper", "bulge", "hourglass"],
-              "default": "bulge"
-            },
-            "wave_amplitude_mm": {
-              "type": "number",
-              "title": "Non-Planar Wave Amplitude",
-              "unit": "mm",
-              "default": 1.8,
-              "minimum": 0,
-              "maximum": 12
-            },
-            "wave_count": {
-              "type": "integer",
-              "title": "Waves per Revolution",
-              "default": 6,
-              "minimum": 1,
-              "maximum": 24
-            },
-            "twist_deg": {
-              "type": "number",
-              "title": "Total Twist",
-              "unit": "deg",
-              "default": 90,
-              "minimum": -720,
-              "maximum": 720
-            },
-            "rounds": {
-              "type": "integer",
-              "title": "Strand Wall Rounds",
-              "default": 2,
-              "minimum": 1,
-              "maximum": 3
-            },
-            "fields_per_rev": {
-              "type": "integer",
-              "title": "Strand Fields per Revolution",
-              "default": 12,
-              "minimum": 4,
-              "maximum": 48
-            },
-            "layer_height_mm": {
-              "type": "number",
-              "title": "Layer Height",
-              "unit": "mm",
-              "default": 0.24,
-              "minimum": 0.08,
-              "maximum": 0.8
-            },
-            "line_width_mm": {
-              "type": "number",
-              "title": "Line Width",
-              "unit": "mm",
-              "default": 0.6,
-              "minimum": 0.25,
-              "maximum": 2.0
-            },
-            "speed_mm_s": {
-              "type": "number",
-              "title": "Print Speed",
-              "unit": "mm/s",
-              "default": 45,
-              "minimum": 5,
-              "maximum": 300
-            },
-            "bottom_layers": {
-              "type": "integer",
-              "title": "Solid Bottom Layers",
-              "default": 2,
-              "minimum": 0,
-              "maximum": 10
-            },
-            "segments_per_rev": {
-              "type": "integer",
-              "title": "Segments per Revolution",
-              "default": 96,
-              "minimum": 24,
-              "maximum": 360
-            }
+            "generator": { "$ref": "#/$defs/generator" },
+            "machine_preset": { "$ref": "#/$defs/machine_preset" },
+            "material_preset": { "$ref": "#/$defs/material_preset" },
+            "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
+            "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
+            "height_mm": { "$ref": "#/$defs/height_mm" },
+            "base_radius_mm": { "$ref": "#/$defs/base_radius_mm" },
+            "top_radius_mm": { "$ref": "#/$defs/top_radius_mm" },
+            "profile_shape": { "$ref": "#/$defs/profile_shape" },
+            "svg_outline": { "$ref": "#/$defs/svg_outline" },
+            "sketch_name": { "$ref": "#/$defs/sketch_name" },
+            "wave_amplitude_mm": { "$ref": "#/$defs/wave_amplitude_mm" },
+            "wave_count": { "$ref": "#/$defs/wave_count" },
+            "twist_deg": { "$ref": "#/$defs/twist_deg" },
+            "segments_per_rev": { "$ref": "#/$defs/segments_per_rev" },
+            "rounds": { "$ref": "#/$defs/rounds" },
+            "fields_per_rev": { "$ref": "#/$defs/fields_per_rev" },
+            "layer_height_mm": { "$ref": "#/$defs/layer_height_mm" },
+            "line_width_mm": { "$ref": "#/$defs/line_width_mm" },
+            "speed_mm_s": { "$ref": "#/$defs/speed_mm_s" },
+            "bottom_layers": { "$ref": "#/$defs/bottom_layers" }
           }
         },
-        "slots": [{"kind": "ribbon", "name": "Model"}]
+        "slots": [{ "kind": "ribbon", "name": "Model" }]
       },
       {
         "name": "diagnostics",
         "effect": "read",
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/arcweave.svg",
           "properties": {}
         },
-        "slots": [{"kind": "ribbon", "name": "Inspect"}]
+        "slots": [{ "kind": "ribbon", "name": "Inspect" }]
       },
       {
         "name": "save-machine-profile",
         "effect": "edit",
         "input_schema": {
           "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-icon": "icons/arcweave.svg",
+          "additionalProperties": false,
           "required": ["profile_json"],
           "properties": {
             "profile_json": {
               "type": "string",
-              "title": "MachineProfile JSON"
+              "title": "MachineProfile JSON",
+              "description": "Complete MachineProfile JSON (for example exported via 'arcweave-cli import-profile') to persist in SolidCraft user storage (48 KiB max)."
             }
           }
         }
+      }
+    ],
+    "ribbon_groups": [
+      {
+        "label": "ArcWeave",
+        "icon": "icons/arcweave.svg",
+        "entries": ["configure", "diagnostics"]
       }
     ],
     "limits": {

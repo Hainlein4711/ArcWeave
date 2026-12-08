@@ -99,7 +99,7 @@ fn package_plugin(
     let manifest_bytes = fs::read(&manifest_path)
         .map_err(|e| format!("failed to read {}: {e}", manifest_path.display()))?;
 
-    let zip_bytes = write_zip(&[
+    let mut entries = vec![
         ZipEntry {
             name: "plugin.json".to_string(),
             data: manifest_bytes,
@@ -108,8 +108,30 @@ fn package_plugin(
             name: component_filename.to_string(),
             data: component_bytes.clone(),
         },
-    ])
-    .map_err(|e| format!("failed to build zip {}: {e}", zip_out_path.display()))?;
+    ];
+
+    let icons_dir = plugin_dir.join("icons");
+    if icons_dir.is_dir() {
+        let mut icon_files: Vec<PathBuf> = fs::read_dir(&icons_dir)
+            .map_err(|e| format!("failed to read {}: {e}", icons_dir.display()))?
+            .filter_map(|res| res.ok().map(|entry| entry.path()))
+            .filter(|path| path.is_file())
+            .collect();
+        icon_files.sort();
+        for icon_path in icon_files {
+            if let Some(file_name) = icon_path.file_name().and_then(|n| n.to_str()) {
+                let data = fs::read(&icon_path)
+                    .map_err(|e| format!("failed to read {}: {e}", icon_path.display()))?;
+                entries.push(ZipEntry {
+                    name: format!("icons/{file_name}"),
+                    data,
+                });
+            }
+        }
+    }
+
+    let zip_bytes = write_zip(&entries)
+        .map_err(|e| format!("failed to build zip {}: {e}", zip_out_path.display()))?;
 
     fs::write(zip_out_path, &zip_bytes)
         .map_err(|e| format!("failed to write {}: {e}", zip_out_path.display()))?;
