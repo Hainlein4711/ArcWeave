@@ -1,8 +1,18 @@
 name: Deploy Studio to GitHub Pages
 
 on:
-  # Keep manual while GitHub Pages is disabled in repo Settings -> Pages.
-  # Once enabled (Source: GitHub Actions), add a push trigger if auto-deploys are desired.
+  push:
+    branches: [main]
+    paths:
+      - "ui/**"
+      - "crates/core/**"
+      - "crates/formats/**"
+      - "crates/adapter-wasm/**"
+      - "crates/xtask/**"
+      - "schemas/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:

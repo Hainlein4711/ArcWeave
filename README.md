@@ -210,7 +210,7 @@ python bindings/python/arcweave.py
 
 ### Quickstart (Browser Studio — 100 % Local WASM + Three.js)
 
-**Live Test Preview:** Try ArcWeave Studio directly in your browser at **[https://srv1320820.hstgr.cloud/arcweave/](https://srv1320820.hstgr.cloud/arcweave/)** *(100 % client-side WASM — temporary test URL)*.
+**Live Test Preview:** Try ArcWeave Studio directly in your browser on **[GitHub Pages](https://hainlein4711.github.io/ArcWeave/)** or on the **[VPS mirror](https://srv1320820.hstgr.cloud/arcweave/)** *(100 % client-side WASM — zero server processing)*.
 
 ```sh
 # 1. Build browser WebAssembly bindings (requires wasm-bindgen 0.2.129 matching Cargo.lock)
