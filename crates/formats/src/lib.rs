@@ -23,16 +23,20 @@ pub use zip_io::{ZipEntry, read_zip, write_zip};
 mod tests {
     use std::collections::BTreeMap;
 
+    use arcweave_core::model::{FirmwareDialect, SourceKind};
     use arcweave_core::{
         OutputTarget, ProjectSpec, SCHEMA_VERSION, SafetyOptions, ToolAssignment,
         find_machine_preset, find_material_preset, run_pipeline,
     };
-    use arcweave_core::model::{FirmwareDialect, SourceKind};
     use serde_json::json;
 
     use super::*;
 
-    fn sample_ir() -> (arcweave_core::MachineProfile, arcweave_core::MaterialProfile, arcweave_core::ToolpathIR) {
+    fn sample_ir() -> (
+        arcweave_core::MachineProfile,
+        arcweave_core::MaterialProfile,
+        arcweave_core::ToolpathIR,
+    ) {
         let machine = find_machine_preset("generic-klipper").unwrap();
         let material = find_material_preset("pla").unwrap();
         let mut params = BTreeMap::new();
@@ -92,12 +96,104 @@ G1 X60 Y60 Z12.0 E2.5 F1800
 PRINT_END
 ";
         let importer = UniversalProfileImporter;
-        let imported = importer.import_profile(synthetic_klipper.as_bytes()).unwrap();
+        let imported = importer
+            .import_profile(synthetic_klipper.as_bytes())
+            .unwrap();
         assert_eq!(imported.profile.dialect, FirmwareDialect::Klipper);
-        assert_eq!(imported.profile.provenance.source_kind, SourceKind::UserImported);
+        assert_eq!(
+            imported.profile.provenance.source_kind,
+            SourceKind::UserImported
+        );
         assert_eq!(imported.profile.extruders[0].nozzle_diameter_mm, 0.6);
-        assert!(imported.profile.templates.start_gcode.contains("{{nozzle_temp}}"));
-        assert!(imported.profile.templates.start_gcode.contains("{{bed_temp}}"));
+        assert!(
+            imported
+                .profile
+                .templates
+                .start_gcode
+                .contains("{{nozzle_temp}}")
+        );
+        assert!(
+            imported
+                .profile
+                .templates
+                .start_gcode
+                .contains("{{bed_temp}}")
+        );
+    }
+
+    #[test]
+    fn importer_splits_on_bambu_markers_and_parks_end_z() {
+        let bambu = "\
+; HEADER_BLOCK_START
+; max_z_height: 25.60
+; HEADER_BLOCK_END
+M140 S60
+M109 S220
+G1 X100 Y0 Z0.6 E12 F300
+; MACHINE_START_GCODE_END
+G90
+G1 X139.9 Y139.9 F60000
+G1 Z.2
+G1 X150 Y139.9 E1.2 F3000
+G1 X150 Y150 Z25.6 E1.2 F3000
+G1 E-.02 F1800
+G3 Z26 I1.2 J0 P1 F60000
+; MACHINE_END_GCODE_START
+G90
+G1 Z26 F900 ; lower z a little
+G91
+G1 Z5 F600
+G90
+    G1 Z92.8 F600
+M104 S0
+";
+        let imported = UniversalProfileImporter
+            .import_profile(bambu.as_bytes())
+            .unwrap();
+        let t = &imported.profile.templates;
+        assert!(
+            t.start_gcode
+                .trim_end()
+                .ends_with("; MACHINE_START_GCODE_END")
+        );
+        assert!(
+            !t.start_gcode.contains("X139.9"),
+            "part moves leaked into start: {}",
+            t.start_gcode
+        );
+        assert!(t.end_gcode.starts_with("; MACHINE_END_GCODE_START"));
+        assert!(
+            !t.end_gcode.contains("G3"),
+            "part moves leaked into end: {}",
+            t.end_gcode
+        );
+        assert!(
+            t.end_gcode
+                .contains("G1 Z{{park_z}} F900 ; lower z a little")
+        );
+        assert!(t.end_gcode.contains("    G1 Z{{park_z}} F600"));
+        assert!(
+            t.end_gcode.contains("G1 Z5 F600"),
+            "relative Z move must stay: {}",
+            t.end_gcode
+        );
+        assert!(!t.end_gcode.contains("Z26") && !t.end_gcode.contains("Z92.8"));
+        assert!(imported.warnings.iter().any(|w| w.contains("park_z")));
+    }
+
+    #[test]
+    fn importer_parks_absolute_end_z_without_markers() {
+        let marlin = "M190 S60\nM109 S210\nG1 X10 Y10 Z0.2 E1 F1200\nG1 X20 Y10 Z10 E1 F1200\nG1 Z30 F600\nM84\n";
+        let imported = UniversalProfileImporter
+            .import_profile(marlin.as_bytes())
+            .unwrap();
+        assert!(
+            imported
+                .profile
+                .templates
+                .end_gcode
+                .contains("G1 Z{{park_z}} F600")
+        );
     }
 
     #[test]
@@ -109,13 +205,22 @@ PRINT_END
 
         let imported = UniversalProfileImporter.import_profile(&packed).unwrap();
         assert_eq!(imported.profile.dialect, FirmwareDialect::Gcode3mf);
-        assert!(imported.profile.templates.start_gcode.contains("{{nozzle_temp}}"));
+        assert!(
+            imported
+                .profile
+                .templates
+                .start_gcode
+                .contains("{{nozzle_temp}}")
+        );
     }
 
     #[test]
     fn unresolved_placeholder_is_rejected() {
         let (mut machine, material, ir) = sample_ir();
-        machine.templates.start_gcode.push_str("\n; {{unknown_var}}");
+        machine
+            .templates
+            .start_gcode
+            .push_str("\n; {{unknown_var}}");
         let writer = GenericDialectWriter::for_machine(&machine);
         let err = writer.write_gcode(&ir, &machine, &[material]).unwrap_err();
         assert!(matches!(err, FormatError::UnresolvedPlaceholder(ref k) if k == "unknown_var"));
@@ -195,9 +300,15 @@ PRINT_END
         let gcode_str = String::from_utf8(gcode).unwrap();
         assert!(gcode_str.contains("\nT1\n"));
 
-        let base_slicer_gcode = "G28\nG1 X10 Y10 Z0.2 F1800\nG1 X50 Y10 Z0.2 E2.0\nG1 X50 Y50 Z4.0 E2.0\nM84\n";
-        let (pp_bytes, summary) =
-            postprocess_gcode(base_slicer_gcode.as_bytes(), Some(&ir), Some(&machine), &mats).unwrap();
+        let base_slicer_gcode =
+            "G28\nG1 X10 Y10 Z0.2 F1800\nG1 X50 Y10 Z0.2 E2.0\nG1 X50 Y50 Z4.0 E2.0\nM84\n";
+        let (pp_bytes, summary) = postprocess_gcode(
+            base_slicer_gcode.as_bytes(),
+            Some(&ir),
+            Some(&machine),
+            &mats,
+        )
+        .unwrap();
         let pp_str = String::from_utf8(pp_bytes).unwrap();
         assert_eq!(summary.extrude_moves, 2);
         assert!(pp_str.contains("ARCWEAVE POST-PROCESS REPORT"));
@@ -247,9 +358,7 @@ PRINT_END
         let gcode = GenericDialectWriter::for_machine(&imported_machine)
             .write_gcode(&ir, &imported_machine, &[material])
             .unwrap();
-        let repacked = Gcode3mfPacker
-            .pack(&gcode, &ir, &imported_machine)
-            .unwrap();
+        let repacked = Gcode3mfPacker.pack(&gcode, &ir, &imported_machine).unwrap();
 
         let entries = read_zip(&repacked).unwrap();
         let slice_info = entries

@@ -13,6 +13,11 @@ use crate::zip_io::{ZipEntry, read_zip};
 
 const MAX_PRESERVED_ENTRY_BYTES: usize = 512 * 1024;
 
+/// Comment lines Bambu Studio / OrcaSlicer write after the machine start block and before the
+/// machine end block.
+const START_END_MARKER: &str = "; MACHINE_START_GCODE_END";
+const END_START_MARKER: &str = "; MACHINE_END_GCODE_START";
+
 /// Result returned by a `ProfileImporter`, containing the inferred profile and review notes.
 #[derive(Debug, Clone)]
 pub struct ImportedProfile {
@@ -93,7 +98,10 @@ fn extract_preserved_container_metadata(entries: &[ZipEntry]) -> Option<BTreeMap
             || lower.ends_with(".xml")
             || lower.ends_with(".json");
         if keep {
-            preserved.insert(entry.name.clone(), Value::String(encode_base64(&entry.data)));
+            preserved.insert(
+                entry.name.clone(),
+                Value::String(encode_base64(&entry.data)),
+            );
         }
     }
     if preserved.is_empty() {
@@ -130,7 +138,10 @@ fn parse_gcode_into_profile(
         FirmwareDialect::Marlin
     };
 
-    // Split into start / body / end using first real extrusion and final homing/turn-off region
+    // Split into start / body / end. Slicers that mark their machine start/end blocks
+    // (Bambu Studio, OrcaSlicer) are split on those markers so that no part-specific
+    // moves from the reference print leak into the templates. Otherwise fall back to
+    // the first/last real extrusion move.
     let first_extrude_idx = lines
         .iter()
         .position(|l| is_extrusion_move(l))
@@ -141,12 +152,28 @@ fn parse_gcode_into_profile(
         .rposition(|l| is_extrusion_move(l))
         .unwrap_or(first_extrude_idx);
 
-    let start_raw = lines[..first_extrude_idx].join("\n");
-    let end_raw = if last_extrude_idx + 1 < lines.len() {
-        lines[last_extrude_idx + 1..].join("\n")
-    } else {
-        "; Imported end".to_string()
+    let start_marker_idx = lines.iter().position(|l| l.trim() == START_END_MARKER);
+    let end_marker_idx = lines.iter().rposition(|l| l.trim() == END_START_MARKER);
+
+    let start_raw = match start_marker_idx {
+        Some(idx) => lines[..=idx].join("\n"),
+        None => lines[..first_extrude_idx].join("\n"),
     };
+    let end_raw = match end_marker_idx {
+        Some(idx) => lines[idx..].join("\n"),
+        None if last_extrude_idx + 1 < lines.len() => lines[last_extrude_idx + 1..].join("\n"),
+        None => "; Imported end".to_string(),
+    };
+
+    // Absolute Z moves in the end sequence were computed by the slicer for the height of the
+    // reference print. Replayed after a taller ArcWeave print they would drive the nozzle into
+    // the part, so they are rewritten to the safe park height.
+    let (end_raw, rewritten_z) = templatize_end_z_moves(&end_raw);
+    if rewritten_z > 0 {
+        warnings.push(format!(
+            "Rewrote {rewritten_z} absolute Z move(s) in the end G-code to {{{{park_z}}}} (reference print height must not leak into other prints); review the end sequence."
+        ));
+    }
 
     // Infer nozzle & bed temperatures from start G-code to templatize them safely
     let nozzle_temp = find_command_param(&start_raw, "M109", 'S')
@@ -162,12 +189,18 @@ fn parse_gcode_into_profile(
     if let Some(nt) = nozzle_temp {
         start_tpl = replace_temp_value(&start_tpl, nt, "{{nozzle_temp}}");
     } else {
-        warnings.push("Could not detect nozzle temperature in start G-code; verify {{nozzle_temp}} manually.".into());
+        warnings.push(
+            "Could not detect nozzle temperature in start G-code; verify {{nozzle_temp}} manually."
+                .into(),
+        );
     }
     if let Some(bt) = bed_temp {
         start_tpl = replace_temp_value(&start_tpl, bt, "{{bed_temp}}");
     } else {
-        warnings.push("Could not detect bed temperature in start G-code; verify {{bed_temp}} manually.".into());
+        warnings.push(
+            "Could not detect bed temperature in start G-code; verify {{bed_temp}} manually."
+                .into(),
+        );
     }
 
     let nozzle_diameter = detect_nozzle_diameter(&lines).unwrap_or_else(|| {
@@ -264,6 +297,62 @@ fn parse_gcode_into_profile(
     };
 
     Ok(ImportedProfile { profile, warnings })
+}
+
+/// Replaces the Z word of every absolute-mode `G0`-`G3` move in `tpl` with `{{park_z}}`.
+/// Moves in relative mode (`G91`) are left as they are. Returns the new text and the number of
+/// rewritten moves.
+fn templatize_end_z_moves(tpl: &str) -> (String, usize) {
+    let mut absolute = true;
+    let mut count = 0;
+    let out = tpl
+        .lines()
+        .map(|line| {
+            let (code, comment) = match line.find(';') {
+                Some(pos) => (&line[..pos], &line[pos..]),
+                None => (line, ""),
+            };
+            let mut words = code.split_whitespace();
+            let Some(cmd) = words.next() else {
+                return line.to_string();
+            };
+            match cmd.to_ascii_uppercase().as_str() {
+                "G90" => absolute = true,
+                "G91" => absolute = false,
+                "G0" | "G1" | "G2" | "G3" if absolute => {
+                    let has_z = code.split_whitespace().skip(1).any(|w| {
+                        (w.starts_with('Z') || w.starts_with('z')) && w[1..].parse::<f64>().is_ok()
+                    });
+                    if has_z {
+                        count += 1;
+                        let indent = &line[..line.len() - line.trim_start().len()];
+                        let rewritten = code
+                            .split_whitespace()
+                            .map(|w| {
+                                if (w.starts_with('Z') || w.starts_with('z'))
+                                    && w[1..].parse::<f64>().is_ok()
+                                {
+                                    "Z{{park_z}}".to_string()
+                                } else {
+                                    w.to_string()
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        return if comment.is_empty() {
+                            format!("{indent}{rewritten}")
+                        } else {
+                            format!("{indent}{rewritten} {comment}")
+                        };
+                    }
+                }
+                _ => {}
+            }
+            line.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (out, count)
 }
 
 fn is_extrusion_move(line: &str) -> bool {
@@ -373,6 +462,10 @@ fn detect_bounds(lines: &[&str]) -> (Option<f64>, Option<f64>, Option<f64>, [f64
         max_x.is_finite().then_some((max_x + 20.0).ceil()),
         max_y.is_finite().then_some((max_y + 20.0).ceil()),
         max_z.is_finite().then_some((max_z + 20.0).ceil()),
-        if min_xy[0].is_finite() { min_xy } else { [0.0, 0.0] },
+        if min_xy[0].is_finite() {
+            min_xy
+        } else {
+            [0.0, 0.0]
+        },
     )
 }
