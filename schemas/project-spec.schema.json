@@ -108,6 +108,35 @@
             "svg_path_d": { "type": "string", "minLength": 1 },
             "scale_mm_per_unit": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "role"],
+          "description": "Closed triangle mesh of a CAD body (e.g. SolidCraft model.mesh). Saved specs may keep only `body` and leave the arrays empty; the host resolves them at run time.",
+          "properties": {
+            "kind": { "const": "mesh" },
+            "role": { "const": "body" },
+            "body": { "type": "string", "minLength": 1 },
+            "positions_mm": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }],
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "triangles": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [{ "type": "integer", "minimum": 0 }, { "type": "integer", "minimum": 0 }, { "type": "integer", "minimum": 0 }],
+                "minItems": 3,
+                "maxItems": 3
+              }
+            }
+          }
         }
       ]
     }

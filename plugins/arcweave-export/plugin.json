@@ -15,9 +15,38 @@
         { "const": "nonplanar-vase", "title": "Non-Planar Vase (spiral sine wave)" },
         { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
         { "const": "hybrid-vessel", "title": "Hybrid Vessel (solid base -> free-strand crown)" },
-        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" }
+        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" },
+        { "const": "mesh-vase", "title": "Mesh Spiral Vase (follow a CAD body)" }
       ],
       "description": "Selects which non-planar toolpath generator produces the exported output."
+    },
+    "mesh_body": {
+      "type": "string",
+      "title": "Body to Print",
+      "default": "",
+      "x-solidcraft-section": "Geometry",
+      "description": "Name of the closed body (e.g. Body1) whose outer surface the spiral wall follows. Read with model.mesh.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+    },
+    "mesh_tolerance_mm": {
+      "type": "number",
+      "title": "Mesh Tolerance",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "unit": "mm",
+      "description": "Chord tolerance for reading the body (0 = automatic). SolidCraft accepts at most 16384 triangles; raise this value if it refuses a large or very curved body.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+    },
+    "point_spacing_mm": {
+      "type": "number",
+      "title": "Point Spacing",
+      "default": 0.8,
+      "minimum": 0.2,
+      "maximum": 5,
+      "unit": "mm",
+      "description": "Target distance between path points along the wall.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
     },
     "machine_preset": {
       "type": "string",
@@ -176,7 +205,7 @@
       "description": "Print a flat planar lower wall up to this Z height before ramping in 3D waves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "mesh-vase"]
       }
     },
     "wave_amplitude_mm": {
@@ -190,7 +219,7 @@
       "description": "Peak vertical Z-modulation amplitude along each helical turn.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
       }
     },
     "wave_count": {
@@ -202,7 +231,7 @@
       "description": "Number of full sine-wave cycles per 360° turn.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
       }
     },
     "flat_top_rim": {
@@ -212,7 +241,7 @@
       "description": "Smoothly flatten wave amplitude at the top rim.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "mesh-vase"]
       }
     },
     "segments_per_rev": {
@@ -288,13 +317,13 @@
       "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
       }
     }
   },
   "runtime": {
     "module": "arcweave-export.wasm",
-    "commands": ["inspect.measure", "sketch.inspect", "note.list"],
+    "commands": ["inspect.measure", "sketch.inspect", "model.mesh", "note.list"],
     "entries": [
       {
         "name": "gcode",
@@ -309,6 +338,9 @@
           "additionalProperties": false,
           "properties": {
             "generator": { "$ref": "#/$defs/generator" },
+            "mesh_body": { "$ref": "#/$defs/mesh_body" },
+            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
+            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
             "machine_preset": { "$ref": "#/$defs/machine_preset" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
@@ -346,6 +378,9 @@
           "additionalProperties": false,
           "properties": {
             "generator": { "$ref": "#/$defs/generator" },
+            "mesh_body": { "$ref": "#/$defs/mesh_body" },
+            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
+            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
             "machine_preset": { "$ref": "#/$defs/machine_preset" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
@@ -383,6 +418,9 @@
           "additionalProperties": false,
           "properties": {
             "generator": { "$ref": "#/$defs/generator" },
+            "mesh_body": { "$ref": "#/$defs/mesh_body" },
+            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
+            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
             "use_saved_config": { "$ref": "#/$defs/use_saved_config" },
@@ -418,6 +456,9 @@
           "additionalProperties": false,
           "properties": {
             "generator": { "$ref": "#/$defs/generator" },
+            "mesh_body": { "$ref": "#/$defs/mesh_body" },
+            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
+            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
             "use_saved_config": { "$ref": "#/$defs/use_saved_config" },

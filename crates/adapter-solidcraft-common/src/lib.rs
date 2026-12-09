@@ -46,6 +46,9 @@ pub struct PluginParams {
     pub use_design_dimensions: Option<bool>,
     pub use_saved_config: Option<bool>,
     pub custom_machine_json: Option<String>,
+    pub mesh_body: Option<String>,
+    pub mesh_tolerance_mm: Option<f64>,
+    pub point_spacing_mm: Option<f64>,
 }
 
 impl PluginParams {
@@ -326,8 +329,21 @@ pub fn build_spec_and_profiles(
     if let Some(v) = params.segments_per_rev {
         map.insert("segments_per_rev".into(), json!(v));
     }
+    if let Some(v) = params.point_spacing_mm {
+        map.insert("point_spacing_mm".into(), json!(v));
+    }
 
-    let geometry_inputs = if let Some(svg) = params
+    let geometry_inputs = if generator_id == MESH_VASE_ID {
+        // The mesh itself is attached by the host adapter (`attach_body_mesh`).
+        mesh_body_name(params, saved_spec).map(|body| {
+            vec![GeometryInput::Mesh {
+                role: GeometryRole::Body,
+                body: Some(body),
+                positions_mm: Vec::new(),
+                triangles: Vec::new(),
+            }]
+        })
+    } else if let Some(svg) = params
         .svg_outline
         .as_deref()
         .map(str::trim)
@@ -424,7 +440,7 @@ pub fn run_diagnostics(
         summary: ir.diagnostics.summary,
         findings,
         findings_truncated: total_findings > MAX_FINDINGS_IN_REPLY,
-        spec: spec.clone(),
+        spec: spec_without_mesh_data(spec),
     })
 }
 
@@ -478,7 +494,7 @@ pub const SAVED_SPEC_NOTE_PREFIX: &str = "ARCWEAVE_SPEC_V1\n";
 
 /// Encodes a [`ProjectSpec`] for storage in a hidden SolidCraft design note.
 pub fn encode_spec_note(spec: &ProjectSpec) -> Result<String, String> {
-    let json = serde_json::to_string(spec)
+    let json = serde_json::to_string(&spec_without_mesh_data(spec))
         .map_err(|e| format!("failed to serialize ArcWeave spec note: {e}"))?;
     Ok(format!("{SAVED_SPEC_NOTE_PREFIX}{json}"))
 }
@@ -500,6 +516,76 @@ pub fn parse_spec_from_notes_json(notes_json: &str) -> Option<(Value, ProjectSpe
         }
     }
     None
+}
+
+/// Generator id of the CAD-body spiral vase.
+pub const MESH_VASE_ID: &str = "mesh-vase";
+
+/// The body to read for `mesh-vase`: from the form, else from the saved spec.
+pub fn mesh_body_name(params: &PluginParams, saved_spec: Option<&ProjectSpec>) -> Option<String> {
+    params
+        .mesh_body
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            saved_spec?.geometry_inputs.iter().flatten().find_map(|g| match g {
+                GeometryInput::Mesh { body, .. } => body.clone(),
+                _ => None,
+            })
+        })
+}
+
+/// Body name and chord tolerance for SolidCraft's `model.mesh` when `spec` needs a mesh.
+///
+/// Without a tolerance from the form it is derived from the body's largest dimension: the
+/// host refuses meshes above 16384 triangles and aborts the whole plugin call, so the guess
+/// errs coarse (0.05 mm up to 120 mm, growing linearly beyond).
+pub fn mesh_request(
+    spec: &ProjectSpec,
+    params: &PluginParams,
+    body_bounds: Option<DesignBounds>,
+) -> Option<(String, f64)> {
+    if spec.generator_id != MESH_VASE_ID {
+        return None;
+    }
+    let body = spec.geometry_inputs.iter().flatten().find_map(|g| match g {
+        GeometryInput::Mesh { body, .. } => body.clone(),
+        _ => None,
+    })?;
+    let tol = params.mesh_tolerance_mm.filter(|t| t.is_finite() && *t > 0.0).unwrap_or_else(|| {
+        let max_dim = body_bounds
+            .map(|b| b.size_mm.iter().copied().fold(0.0, f64::max))
+            .unwrap_or(120.0);
+        (0.05 * max_dim / 120.0).max(0.05)
+    });
+    Some((body, tol))
+}
+
+/// Puts the reply of `model.mesh` into the spec's mesh input.
+pub fn attach_body_mesh(spec: &mut ProjectSpec, mesh_json: &str) -> Result<(), String> {
+    let mesh = arcweave_core::mesh::TriMesh::from_model_mesh_json(mesh_json).map_err(|e| e.to_string())?;
+    for g in spec.geometry_inputs.iter_mut().flatten() {
+        if let GeometryInput::Mesh { positions_mm, triangles, .. } = g {
+            *positions_mm = mesh.positions;
+            *triangles = mesh.triangles;
+            return Ok(());
+        }
+    }
+    Err("spec has no mesh input to attach to".into())
+}
+
+/// A copy of `spec` whose mesh inputs keep only the body name (for storage and replies).
+pub fn spec_without_mesh_data(spec: &ProjectSpec) -> ProjectSpec {
+    let mut out = spec.clone();
+    for g in out.geometry_inputs.iter_mut().flatten() {
+        if let GeometryInput::Mesh { positions_mm, triangles, .. } = g {
+            positions_mm.clear();
+            triangles.clear();
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -524,6 +610,46 @@ mod tests {
         }"#;
         let bounds = parse_design_bounds(sample).unwrap();
         assert_eq!(bounds.size_mm, [40.0, 30.0, 42.0]);
+    }
+
+    #[test]
+    fn mesh_vase_attaches_mesh_exports_gcode_and_stores_only_the_body_name() {
+        let params = PluginParams {
+            generator: Some(MESH_VASE_ID.into()),
+            mesh_body: Some("Zyl".into()),
+            mesh_tolerance_mm: Some(0.0),
+            bottom_layers: Some(1),
+            ..Default::default()
+        };
+        let (mut spec, machine, materials, _) =
+            build_spec_and_profiles(&params, None, None, None, None).unwrap();
+        // Automatic tolerance: 0.05 mm up to 120 mm, coarser above.
+        assert_eq!(mesh_request(&spec, &params, None), Some(("Zyl".into(), 0.05)));
+        let big = Some(DesignBounds { size_mm: [240.0, 100.0, 50.0] });
+        assert_eq!(mesh_request(&spec, &params, big).unwrap().1, 0.1);
+
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../core/tests/fixtures/solidcraft_zyl_005.json"
+        ))
+        .unwrap();
+        attach_body_mesh(&mut spec, &raw).unwrap();
+
+        let diag = run_diagnostics(&spec, &machine, &materials, false).unwrap();
+        assert!(diag.ok, "unexpected findings: {:?}", diag.findings);
+        // Reply, storage and note carry the body name but not the triangles.
+        let stored = serde_json::to_string(&diag.spec).unwrap();
+        assert!(stored.contains("\"body\":\"Zyl\"") && stored.len() < 4096, "{}", stored.len());
+        assert!(encode_spec_note(&spec).unwrap().len() < 4096);
+
+        let gcode = export_bytes("gcode", &spec, &machine, &materials).unwrap();
+        let text = String::from_utf8_lossy(&gcode);
+        assert!(text.contains("Generated by ArcWeave"));
+        assert!(text.lines().filter(|l| l.starts_with("G1")).count() > 10_000);
+
+        // A saved spec brings the body back without the form field.
+        let again = PluginParams { generator: Some(MESH_VASE_ID.into()), ..Default::default() };
+        assert_eq!(mesh_body_name(&again, Some(&diag.spec)).as_deref(), Some("Zyl"));
     }
 
     #[test]

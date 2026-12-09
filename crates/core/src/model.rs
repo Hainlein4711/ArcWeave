@@ -286,6 +286,8 @@ pub enum GeometryRole {
     SideProfile,
     GuideCurve,
     Keepout,
+    /// A closed solid body whose surface the toolpath follows (mesh input).
+    Body,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -301,6 +303,17 @@ pub enum GeometryInput {
         svg_path_d: String,
         #[serde(default = "default_scale_one")]
         scale_mm_per_unit: f64,
+    },
+    /// Closed triangle mesh (e.g. SolidCraft `model.mesh`), triangles wound CCW from outside.
+    /// Hosts resolve it at run time; saved specs keep only `body` and leave the arrays empty.
+    Mesh {
+        role: GeometryRole,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body: Option<String>,
+        #[serde(default)]
+        positions_mm: Vec<[f64; 3]>,
+        #[serde(default)]
+        triangles: Vec<[u32; 3]>,
     },
 }
 

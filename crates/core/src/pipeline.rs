@@ -169,7 +169,8 @@ pub fn run_pipeline(
     }
 
     // 3. Collision heightfield + per-segment metrics + preflight checks
-    let mut findings: Vec<DiagnosticFinding> = Vec::new();
+    // Keep findings the generator reported (e.g. geometry simplifications).
+    let mut findings: Vec<DiagnosticFinding> = std::mem::take(&mut ir.diagnostics.findings);
     let mut metrics: Vec<SegmentMetric> = Vec::with_capacity(ir.segments.len());
     let mut heightfield = HeightField::new(1.0);
 

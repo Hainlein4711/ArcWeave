@@ -5,8 +5,9 @@ wit_bindgen::generate!({
 
 use arcweave_core::ProjectSpec;
 use arcweave_solidcraft_common::{
-    ExportFailure, PluginParams, build_spec_and_profiles, export_bytes, parse_design_bounds,
-    parse_sketch_outline, parse_spec_from_notes_json,
+    ExportFailure, MESH_VASE_ID, PluginParams, attach_body_mesh, build_spec_and_profiles,
+    export_bytes, mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
+    parse_spec_from_notes_json,
 };
 use craft::plugin::types::{FieldFailure, PluginError};
 use craft::plugin::{commands, control, log};
@@ -42,7 +43,7 @@ impl Guest for ArcWeaveExporterPlugin {
 
         let sketch_outline = read_sketch_outline(params.sketch_name.as_deref());
 
-        let (spec, machine, materials, _) = build_spec_and_profiles(
+        let (mut spec, machine, materials, _) = build_spec_and_profiles(
             &params,
             design_bounds,
             saved_spec.as_ref(),
@@ -50,6 +51,7 @@ impl Guest for ArcWeaveExporterPlugin {
             sketch_outline,
         )
         .map_err(|e| invalid_input("options", e))?;
+        load_body_mesh(&mut spec, &params)?;
 
         if control::cancelled() {
             return Err(PluginError::Cancelled);
@@ -69,6 +71,31 @@ impl Guest for ArcWeaveExporterPlugin {
 
         Ok(bytes)
     }
+}
+
+/// For `mesh-vase`: reads the body's mesh via `model.mesh` and puts it into the spec.
+fn load_body_mesh(spec: &mut ProjectSpec, params: &PluginParams) -> Result<(), PluginError> {
+    if spec.generator_id != MESH_VASE_ID {
+        return Ok(());
+    }
+    let body = mesh_body_name(params, Some(spec)).ok_or_else(|| {
+        invalid_input(
+            "mesh_body",
+            "the Mesh Spiral Vase needs the name of the body to print (e.g. Body1)",
+        )
+    })?;
+    let bounds = commands::run("inspect.measure", &json!({ "body": body }).to_string())
+        .ok()
+        .and_then(|raw| parse_design_bounds(&raw));
+    let Some((body, tolerance)) = mesh_request(spec, params, bounds) else {
+        return Ok(());
+    };
+    control::progress(0.3, "Reading body mesh");
+    let raw = commands::run(
+        "model.mesh",
+        &json!({ "body": body, "tolerance": tolerance }).to_string(),
+    )?;
+    attach_body_mesh(spec, &raw).map_err(|e| invalid_input("mesh_body", e))
 }
 
 fn read_saved_arcweave_spec() -> Option<ProjectSpec> {

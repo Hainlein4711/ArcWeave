@@ -5,11 +5,12 @@ wit_bindgen::generate!({
 
 use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset};
 use arcweave_solidcraft_common::{
-    PluginParams, build_spec_and_profiles, encode_spec_note, parse_design_bounds,
-    parse_sketch_outline, parse_spec_from_notes_json, run_diagnostics,
+    MESH_VASE_ID, PluginParams, attach_body_mesh, build_spec_and_profiles, encode_spec_note,
+    mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
+    parse_spec_from_notes_json, run_diagnostics,
 };
 use craft::plugin::types::{FieldFailure, PluginError};
-use craft::plugin::{clock, commands, control, log, user_storage};
+use craft::plugin::{commands, control, log, user_storage};
 use exports::craft::plugin::entry::Guest;
 use serde_json::{Value, json};
 
@@ -23,7 +24,6 @@ impl Guest for ArcWeaveCommandPlugin {
             "configure" => handle_configure(&params),
             "diagnostics" => handle_diagnostics(&params),
             "save-machine-profile" => handle_save_machine_profile(&params),
-            "mesh-probe" => handle_mesh_probe(&params),
             other => Err(invalid_input("entry", format!("unknown entry '{other}'"))),
         }
     }
@@ -47,7 +47,7 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
     let custom_machine = load_custom_machine(params.machine_preset.as_deref())?;
     control::progress(0.45, "Generating non-planar toolpath & diagnostics");
 
-    let (spec, machine, materials, derived) = build_spec_and_profiles(
+    let (mut spec, machine, materials, derived) = build_spec_and_profiles(
         &params,
         design_bounds,
         saved_spec.as_ref(),
@@ -55,6 +55,7 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
         sketch_outline,
     )
     .map_err(|e| invalid_input("params", e))?;
+    load_body_mesh(&mut spec, &params)?;
 
     let payload = run_diagnostics(&spec, &machine, &materials, derived)
         .map_err(|e| invalid_input("params", e))?;
@@ -119,7 +120,7 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
             .or_else(|| saved_spec.as_ref().map(|s| s.machine_profile_id.as_str())),
     )?;
 
-    let (spec, machine, materials, derived) = build_spec_and_profiles(
+    let (mut spec, machine, materials, derived) = build_spec_and_profiles(
         &params,
         design_bounds,
         saved_spec.as_ref(),
@@ -127,6 +128,7 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
         sketch_outline,
     )
     .map_err(|e| invalid_input("params", e))?;
+    load_body_mesh(&mut spec, &params)?;
 
     let payload = run_diagnostics(&spec, &machine, &materials, derived)
         .map_err(|e| invalid_input("params", e))?;
@@ -167,83 +169,29 @@ fn handle_save_machine_profile(raw_params: &str) -> Result<String, PluginError> 
     .to_string())
 }
 
-/// Etappe-0-Spike: reads a body's mesh via `model.mesh`, slices it planar and reports
-/// sizes and timings. Coarsens the tolerance (x2, at most 4 times) while the host refuses
-/// the mesh for exceeding its transfer budget.
-fn handle_mesh_probe(raw_params: &str) -> Result<String, PluginError> {
-    let args: Value = serde_json::from_str(if raw_params.trim().is_empty() {
-        "{}"
-    } else {
-        raw_params
-    })
-    .map_err(|e| invalid_input("params", e))?;
-    let body = args
-        .get("body")
-        .and_then(Value::as_str)
-        .ok_or_else(|| invalid_input("body", "expected body name"))?;
-    let mut tolerance = args
-        .get("tolerance")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.05);
-    let layer_h = args
-        .get("layer_height_mm")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.2);
-
-    let t0 = clock::now();
-    let mut refusals = Vec::new();
-    let mut raw = None;
-    for _ in 0..5 {
-        match commands::run(
-            "model.mesh",
-            &json!({ "body": body, "tolerance": tolerance }).to_string(),
-        ) {
-            Ok(r) => {
-                raw = Some(r);
-                break;
-            }
-            Err(e) => {
-                refusals.push(json!({ "tolerance": tolerance, "error": format!("{e:?}") }));
-                tolerance *= 2.0;
-            }
-        }
+/// For `mesh-vase`: reads the body's mesh via `model.mesh` and puts it into the spec.
+fn load_body_mesh(spec: &mut ProjectSpec, params: &PluginParams) -> Result<(), PluginError> {
+    if spec.generator_id != MESH_VASE_ID {
+        return Ok(());
     }
-    let Some(raw) = raw else {
-        return Ok(json!({ "ok": false, "refusals": refusals }).to_string());
+    let body = mesh_body_name(params, Some(spec)).ok_or_else(|| {
+        invalid_input(
+            "mesh_body",
+            "the Mesh Spiral Vase needs the name of the body to print (e.g. Body1)",
+        )
+    })?;
+    let bounds = commands::run("inspect.measure", &json!({ "body": body }).to_string())
+        .ok()
+        .and_then(|raw| parse_design_bounds(&raw));
+    let Some((body, tolerance)) = mesh_request(spec, params, bounds) else {
+        return Ok(());
     };
-    let t1 = clock::now();
-    control::progress(0.4, "Slicing mesh");
-    let mesh = arcweave_core::mesh::TriMesh::from_model_mesh_json(&raw)
-        .map_err(|e| invalid_input("mesh", e.to_string()))?;
-    let t2 = clock::now();
-    let (min, max) = mesh.bounds();
-    let stack = mesh
-        .section_stack(min[2] + layer_h * 0.5, layer_h)
-        .map_err(|e| invalid_input("mesh", e.to_string()))?;
-    let t3 = clock::now();
-    let points: usize = stack
-        .iter()
-        .flat_map(|s| &s.contours)
-        .map(|c| c.points_mm.len())
-        .sum();
-    let max_contours = stack.iter().map(|s| s.contours.len()).max().unwrap_or(0);
-
-    Ok(json!({
-        "ok": true,
-        "body": body,
-        "tolerance_used": tolerance,
-        "refusals": refusals,
-        "json_bytes": raw.len(),
-        "vertices": mesh.positions.len(),
-        "triangles": mesh.triangles.len(),
-        "bounds_min": min,
-        "bounds_max": max,
-        "layers": stack.len(),
-        "max_contours_per_layer": max_contours,
-        "contour_points": points,
-        "clock_raw": { "fetch": t1.wrapping_sub(t0), "parse": t2.wrapping_sub(t1), "slice": t3.wrapping_sub(t2) },
-    })
-    .to_string())
+    control::progress(0.3, "Reading body mesh");
+    let raw = commands::run(
+        "model.mesh",
+        &json!({ "body": body, "tolerance": tolerance }).to_string(),
+    )?;
+    attach_body_mesh(spec, &raw).map_err(|e| invalid_input("mesh_body", e))
 }
 
 fn read_saved_spec() -> Option<ProjectSpec> {

@@ -15,9 +15,38 @@
         { "const": "nonplanar-vase", "title": "Non-Planar Vase (spiral sine wave)" },
         { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
         { "const": "hybrid-vessel", "title": "Hybrid Vessel (solid base -> free-strand crown)" },
-        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" }
+        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" },
+        { "const": "mesh-vase", "title": "Mesh Spiral Vase (follow a CAD body)" }
       ],
       "description": "Selects the non-planar toolpath generator stored in the SolidCraft document."
+    },
+    "mesh_body": {
+      "type": "string",
+      "title": "Body to Print",
+      "default": "",
+      "x-solidcraft-section": "Geometry",
+      "description": "Name of the closed body (e.g. Body1) whose outer surface the spiral wall follows. Read with model.mesh.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+    },
+    "mesh_tolerance_mm": {
+      "type": "number",
+      "title": "Mesh Tolerance",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "unit": "mm",
+      "description": "Chord tolerance for reading the body (0 = automatic). SolidCraft accepts at most 16384 triangles; raise this value if it refuses a large or very curved body.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+    },
+    "point_spacing_mm": {
+      "type": "number",
+      "title": "Point Spacing",
+      "default": 0.8,
+      "minimum": 0.2,
+      "maximum": 5,
+      "unit": "mm",
+      "description": "Target distance between path points along the wall.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
     },
     "machine_preset": {
       "type": "string",
@@ -186,7 +215,7 @@
       "description": "Print a flat planar lower wall up to this Z height before ramping in 3D waves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "mesh-vase"]
       }
     },
     "wave_amplitude_mm": {
@@ -200,7 +229,7 @@
       "description": "Peak vertical Z-modulation amplitude along each helical turn. Checked against the nozzle head collision envelope.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
       }
     },
     "wave_count": {
@@ -212,7 +241,7 @@
       "description": "Number of full sine-wave cycles per 360° turn.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
       }
     },
     "twist_deg": {
@@ -225,7 +254,7 @@
       "description": "Cumulative angular rotation of waves or weave columns from bottom to top.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
       }
     },
     "flat_top_rim": {
@@ -235,7 +264,7 @@
       "description": "Smoothly flatten wave amplitude at the top rim (uncheck for a sculpted wavy top edge).",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": ["nonplanar-vase", "mesh-vase"]
       }
     },
     "transition_z_mm": {
@@ -312,7 +341,7 @@
       "description": "Nominal vertical layer pitch used for volumetric extrusion calculation.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "hybrid-vessel", "strand-calib"]
+        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel", "strand-calib"]
       }
     },
     "line_width_mm": {
@@ -335,7 +364,7 @@
       "description": "Nominal print feedrate before automatic volumetric flow capping and minimum layer-time slowdown.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
       }
     },
     "bottom_layers": {
@@ -347,7 +376,7 @@
       "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
       }
     }
   },
@@ -367,6 +396,9 @@
           "additionalProperties": false,
           "properties": {
             "generator": { "$ref": "#/$defs/generator" },
+            "mesh_body": { "$ref": "#/$defs/mesh_body" },
+            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
+            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
             "machine_preset": { "$ref": "#/$defs/machine_preset" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
@@ -422,21 +454,6 @@
               "title": "MachineProfile JSON",
               "description": "Complete MachineProfile JSON (for example exported via 'arcweave-cli import-profile') to persist in SolidCraft user storage (48 KiB max)."
             }
-          }
-        }
-      },
-      {
-        "name": "mesh-probe",
-        "effect": "read",
-        "input_schema": {
-          "type": "object",
-          "x-solidcraft-icon": "icons/arcweave.svg",
-          "additionalProperties": false,
-          "required": ["body"],
-          "properties": {
-            "body": { "type": "string", "title": "Body", "description": "Body to read with model.mesh and slice planar (Etappe-0-Spike)." },
-            "tolerance": { "type": "number", "title": "Chord Tolerance", "default": 0.05, "minimum": 0.001, "maximum": 10 },
-            "layer_height_mm": { "type": "number", "title": "Layer Height", "default": 0.2, "minimum": 0.05, "maximum": 2 }
           }
         }
       }
