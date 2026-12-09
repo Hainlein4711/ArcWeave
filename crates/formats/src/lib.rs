@@ -167,11 +167,8 @@ M104 S0
             "part moves leaked into end: {}",
             t.end_gcode
         );
-        assert!(
-            t.end_gcode
-                .contains("G1 Z{{park_z}} F900 ; lower z a little")
-        );
-        assert!(t.end_gcode.contains("    G1 Z{{park_z}} F600"));
+        assert!(t.end_gcode.contains("G1 Z{{park_z}} F900\n"));
+        assert!(t.end_gcode.contains("G1 Z{{park_z}} F600\nM104 S0"));
         assert!(
             t.end_gcode.contains("G1 Z5 F600"),
             "relative Z move must stay: {}",
@@ -179,6 +176,43 @@ M104 S0
         );
         assert!(!t.end_gcode.contains("Z26") && !t.end_gcode.contains("Z92.8"));
         assert!(imported.warnings.iter().any(|w| w.contains("park_z")));
+    }
+
+    #[test]
+    fn importer_strips_config_block_and_comments_keeps_header() {
+        let bambu = "\
+; HEADER_BLOCK_START
+; total layer number: 128
+; max_z_height: 25.60
+; HEADER_BLOCK_END
+
+; CONFIG_BLOCK_START
+; nozzle_diameter = 0.4
+; machine_start_gcode = G28 ; huge embedded copy
+; CONFIG_BLOCK_END
+
+; EXECUTABLE_BLOCK_START
+;===== heat bed =====
+  M140 S60 ; heat bed first
+
+    M109 S220
+G1 X100 Y0 Z0.6 E12 F300
+; MACHINE_START_GCODE_END
+G1 X150 Y139.9 Z0.2 E1.2 F3000
+; MACHINE_END_GCODE_START
+M104 S0 ; off
+";
+        let imported = UniversalProfileImporter.import_profile(bambu.as_bytes()).unwrap();
+        let start = &imported.profile.templates.start_gcode;
+        assert_eq!(
+            start,
+            "; HEADER_BLOCK_START\n; total layer number: {{layer_count}}\n; max_z_height: {{print_max_z}}\n; HEADER_BLOCK_END\n; EXECUTABLE_BLOCK_START\nM140 S{{bed_temp}}\nM109 S{{nozzle_temp}}\nG1 X100 Y0 Z0.6 E12 F300\n; MACHINE_START_GCODE_END"
+        );
+        assert_eq!(
+            imported.profile.templates.end_gcode,
+            "; MACHINE_END_GCODE_START\nM104 S0"
+        );
+        assert_eq!(imported.profile.extruders[0].nozzle_diameter_mm, 0.4);
     }
 
     #[test]

@@ -11,7 +11,12 @@ use crate::base64_io::encode_base64;
 use crate::error::FormatError;
 use crate::zip_io::{ZipEntry, read_zip};
 
-const MAX_PRESERVED_ENTRY_BYTES: usize = 512 * 1024;
+/// Container entries above this size (e.g. Bambu's ~130 KB `project_settings.config`) are not
+/// kept: they would push the profile past the SolidCraft user-storage budget.
+const MAX_PRESERVED_ENTRY_BYTES: usize = 16 * 1024;
+
+/// Budget of the SolidCraft plugin for one stored machine profile (compact JSON).
+pub const MAX_PROFILE_JSON_BYTES: usize = 48 * 1024;
 
 /// Comment lines Bambu Studio / OrcaSlicer write after the machine start block and before the
 /// machine end block.
@@ -44,7 +49,7 @@ impl ProfileImporter for UniversalProfileImporter {
 
     fn import_profile(&self, bytes: &[u8]) -> Result<ImportedProfile, FormatError> {
         let is_zip = bytes.starts_with(b"PK\x03\x04");
-        let (gcode_text, source_format, container_meta) = if is_zip {
+        let (gcode_text, source_format, container_meta, skipped_entries) = if is_zip {
             let entries = read_zip(bytes)?;
             let gcode_entry = entries
                 .iter()
@@ -57,28 +62,49 @@ impl ProfileImporter for UniversalProfileImporter {
                 .ok_or_else(|| {
                     FormatError::ImportFailed("no .gcode file found inside .3mf archive".into())
                 })?;
-            let meta = extract_preserved_container_metadata(&entries);
+            let (meta, skipped) = extract_preserved_container_metadata(&entries);
             (
                 String::from_utf8_lossy(&gcode_entry.data).into_owned(),
                 SourceFormat::Gcode3mf,
                 meta,
+                skipped,
             )
         } else {
             (
                 String::from_utf8_lossy(bytes).into_owned(),
                 SourceFormat::Gcode,
                 None,
+                Vec::new(),
             )
         };
 
         let mut imported = parse_gcode_into_profile(&gcode_text, source_format)?;
         imported.profile.templates.container_metadata = container_meta;
+        if !skipped_entries.is_empty() {
+            imported.warnings.push(format!(
+                "Did not keep large container entries (over {} KiB): {}.",
+                MAX_PRESERVED_ENTRY_BYTES / 1024,
+                skipped_entries.join(", ")
+            ));
+        }
+        if let Ok(json) = serde_json::to_string(&imported.profile)
+            && json.len() > MAX_PROFILE_JSON_BYTES
+        {
+            imported.warnings.push(format!(
+                "Profile is {} KiB as compact JSON; the SolidCraft plugin stores at most {} KiB.",
+                json.len().div_ceil(1024),
+                MAX_PROFILE_JSON_BYTES / 1024
+            ));
+        }
         Ok(imported)
     }
 }
 
-fn extract_preserved_container_metadata(entries: &[ZipEntry]) -> Option<BTreeMap<String, Value>> {
+fn extract_preserved_container_metadata(
+    entries: &[ZipEntry],
+) -> (Option<BTreeMap<String, Value>>, Vec<String>) {
     let mut preserved = serde_json::Map::new();
+    let mut skipped = Vec::new();
     for entry in entries {
         let lower = entry.name.to_ascii_lowercase();
         if lower.ends_with(".gcode")
@@ -87,8 +113,11 @@ fn extract_preserved_container_metadata(entries: &[ZipEntry]) -> Option<BTreeMap
             || lower.ends_with(".png")
             || lower.ends_with(".jpg")
             || lower.ends_with(".jpeg")
-            || entry.data.len() > MAX_PRESERVED_ENTRY_BYTES
         {
+            continue;
+        }
+        if entry.data.len() > MAX_PRESERVED_ENTRY_BYTES {
+            skipped.push(entry.name.clone());
             continue;
         }
         let keep = lower == "[content_types].xml"
@@ -105,11 +134,11 @@ fn extract_preserved_container_metadata(entries: &[ZipEntry]) -> Option<BTreeMap
         }
     }
     if preserved.is_empty() {
-        return None;
+        return (None, skipped);
     }
     let mut map = BTreeMap::new();
     map.insert("preserved_entries".to_string(), Value::Object(preserved));
-    Some(map)
+    (Some(map), skipped)
 }
 
 fn parse_gcode_into_profile(
@@ -174,6 +203,11 @@ fn parse_gcode_into_profile(
             "Rewrote {rewritten_z} absolute Z move(s) in the end G-code to {{{{park_z}}}} (reference print height must not leak into other prints); review the end sequence."
         ));
     }
+
+    // Drop what the printer does not need (embedded slicer config, comments, blank lines) so
+    // that real-world slicer templates fit the plugin's profile budget.
+    let start_raw = compact_template(&start_raw);
+    let end_raw = compact_template(&end_raw);
 
     // Infer nozzle & bed temperatures from start G-code to templatize them safely
     let nozzle_temp = find_command_param(&start_raw, "M109", 'S')
@@ -302,6 +336,65 @@ fn parse_gcode_into_profile(
 /// Replaces the Z word of every absolute-mode `G0`-`G3` move in `tpl` with `{{park_z}}`.
 /// Moves in relative mode (`G91`) are left as they are. Returns the new text and the number of
 /// rewritten moves.
+/// Comment lines that carry meaning for slicers or printer firmware and are kept verbatim.
+const KEPT_COMMENT_LINES: [&str; 4] = [
+    START_END_MARKER,
+    END_START_MARKER,
+    "; EXECUTABLE_BLOCK_START",
+    "; EXECUTABLE_BLOCK_END",
+];
+
+/// Removes the embedded `CONFIG_BLOCK`, comment-only lines, trailing comments, indentation and
+/// blank lines from a lifecycle template. The `HEADER_BLOCK` (read by Bambu firmware and
+/// previewers) and the lines in `KEPT_COMMENT_LINES` are kept; in the header the reference
+/// print's height and layer count become `{{print_max_z}}` and `{{layer_count}}`.
+fn compact_template(tpl: &str) -> String {
+    let mut out = Vec::new();
+    let mut in_header = false;
+    let mut in_config = false;
+    for line in tpl.lines() {
+        let trimmed = line.trim();
+        match trimmed {
+            "; CONFIG_BLOCK_START" => {
+                in_config = true;
+                continue;
+            }
+            "; CONFIG_BLOCK_END" => {
+                in_config = false;
+                continue;
+            }
+            "; HEADER_BLOCK_START" => in_header = true,
+            _ => {}
+        }
+        if in_config {
+            continue;
+        }
+        if in_header {
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.starts_with("; max_z_height:") {
+                out.push("; max_z_height: {{print_max_z}}".to_string());
+            } else if lower.starts_with("; total layer number:") {
+                out.push("; total layer number: {{layer_count}}".to_string());
+            } else {
+                out.push(trimmed.to_string());
+            }
+            if trimmed == "; HEADER_BLOCK_END" {
+                in_header = false;
+            }
+            continue;
+        }
+        if KEPT_COMMENT_LINES.contains(&trimmed) {
+            out.push(trimmed.to_string());
+            continue;
+        }
+        let code = trimmed.split(';').next().unwrap_or("").trim_end();
+        if !code.is_empty() {
+            out.push(code.to_string());
+        }
+    }
+    out.join("\n")
+}
+
 fn templatize_end_z_moves(tpl: &str) -> (String, usize) {
     let mut absolute = true;
     let mut count = 0;
