@@ -114,6 +114,62 @@ impl HeightField {
     }
 }
 
+/// Steepest path slope (degrees above horizontal) the nozzle flank tolerates when the
+/// head moves along a sloped strand.
+///
+/// `probe_dir_xy` points from the nozzle tip towards the material that rises above the tip:
+/// backwards along the travel direction for a descending strand (the strand just laid down),
+/// forwards for an ascending one (the sloped layer underneath). A sloped surface at angle `a`
+/// reaches height `d * tan(a)` at distance `d`; the flank sits at `bottom_z(d)`. The limit is the
+/// angle at which both meet.
+///
+/// * `ConeCylinder`: the cone is self-similar, so the limit is `90 deg - cone_half_angle_deg`
+///   in every direction (the carriage cylinder is covered by the heightfield check).
+/// * `LayeredPolygon`: only the lowest slice (the nozzle tip block) is considered, using its
+///   reach along `probe_dir_xy`. Higher slices are left to the heightfield, because an infinite
+///   slope plane would overstate their risk for short sloped features.
+///
+/// Returns `None` when no limit applies (e.g. degenerate envelope or zero direction).
+pub fn flank_slope_limit_deg(envelope: &HeadEnvelope, probe_dir_xy: [f64; 2]) -> Option<f64> {
+    match envelope {
+        HeadEnvelope::ConeCylinder {
+            cone_half_angle_deg, ..
+        } => {
+            let limit = 90.0 - cone_half_angle_deg.clamp(0.0, 89.0);
+            Some(limit)
+        }
+        HeadEnvelope::LayeredPolygon { slices } => {
+            let len = (probe_dir_xy[0] * probe_dir_xy[0] + probe_dir_xy[1] * probe_dir_xy[1]).sqrt();
+            if len < 1e-9 {
+                return None;
+            }
+            let ux = probe_dir_xy[0] / len;
+            let uy = probe_dir_xy[1] / len;
+            let lowest = slices
+                .iter()
+                .filter(|s| s.z_above_tip_mm > 0.0 && s.polygon_xy_mm.len() >= 3)
+                .min_by(|a, b| a.z_above_tip_mm.total_cmp(&b.z_above_tip_mm))?;
+            if !point_in_polygon(0.0, 0.0, &lowest.polygon_xy_mm) {
+                return None;
+            }
+            const STEP_MM: f64 = 0.05;
+            const MAX_REACH_MM: f64 = 200.0;
+            let mut reach = 0.0;
+            while reach < MAX_REACH_MM {
+                let next = reach + STEP_MM;
+                if !point_in_polygon(ux * next, uy * next, &lowest.polygon_xy_mm) {
+                    break;
+                }
+                reach = next;
+            }
+            if reach < 1e-6 {
+                return None;
+            }
+            Some(lowest.z_above_tip_mm.atan2(reach).to_degrees())
+        }
+    }
+}
+
 fn envelope_bottom_z(rel_x: f64, rel_y: f64, dist_xy: f64, envelope: &HeadEnvelope) -> Option<f64> {
     match envelope {
         HeadEnvelope::ConeCylinder {

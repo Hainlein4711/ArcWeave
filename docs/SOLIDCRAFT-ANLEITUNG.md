@@ -96,7 +96,7 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
    - **`.awstl`** für eine 3D-Strangvorschau
    - **`.awglb`** für die 3D-Fluss-/Geschwindigkeits-Heatmap  
 
-   > **Hinweis:** Erkennt ArcWeave beim Export einen kritischen Preflight-Fehler (z. B. eine Kollision zwischen Düse/Schlitten und bereits gedruckten Wellen), bricht der Export mit `preflight validation failed` ab und nennt den genauen Finding-Code. Reduziere in diesem Fall z. B. `wave_amplitude_mm` oder erhöhe `wave_count` bzw. prüfe die Druckkopf-Hüllkurve im `MachineProfile`.
+   > **Hinweis:** Erkennt ArcWeave beim Export einen kritischen Preflight-Fehler (z. B. eine Kollision zwischen Düse/Schlitten und bereits gedruckten Wellen), bricht der Export mit `preflight validation failed` ab und nennt den genauen Finding-Code. Reduziere in diesem Fall z. B. `wave_amplitude_mm` oder erhöhe `wave_count` bzw. prüfe die Druckkopf-Hüllkurve im `MachineProfile`. Alle Finding-Codes mit Abhilfe stehen in [Abschnitt 8](#8-prüfbefunde-finding-codes-verstehen).
 
 ---
 
@@ -191,4 +191,34 @@ solidcraft-cli plugin test plugins/arcweave-export --require-cases --json
 echo '[{"command":"plugin.grants"}]' | solidcraft-cli run - --results --keep-plugin-approvals
 ```
 
+Die CI führt diese Prüfungen automatisch gegen SolidCraft 0.58.0 und 0.59.0 aus.
+
 Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-Läufe `failed: 0` (6 Tests für `arcweave`, 4 Tests für `arcweave-export`) und `plugin.grants` für beide Plugins `"status": "current"`.
+
+---
+
+## 8. Prüfbefunde (Finding-Codes) verstehen
+
+`arcweave.diagnostics`, der Export und `arcweave generate --report` liefern dieselben Befunde. **Fehler** (`error`) brechen den Export ab, **Warnungen** (`warning`) nicht. Beide sind unterstützende Kontrollen ohne Sicherheitsgarantie: Prüfe den G-Code trotzdem im Viewer.
+
+| Code | Stufe | Bedeutung | Abhilfe |
+| --- | --- | --- | --- |
+| `HEAD_COLLISION` | Fehler | Die Druckkopf-Hüllkurve (Düsenkegel, Schlitten bzw. Polygon-Schichten) taucht an einem Segment-Endpunkt in bereits gedrucktes Material ein. Grundlage ist ein Höhenfeld im 1-mm-Raster. | `wave_amplitude_mm` verringern, `wave_count` erhöhen, Teil niedriger machen oder die Hüllkurve im Druckerprofil an den echten Kopf anpassen. |
+| `NOZZLE_FLANK_SLOPE` | Warnung | Strangabschnitte sind steiler, als die Düsenflanke erlaubt. Bei einem Kegel mit halbem Öffnungswinkel *w* liegt die Grenze bei 90° − *w* (Standard 45°). Bei Polygon-Hüllkurven zählt die unterste Schicht in Bewegungsrichtung. Die Düse kann dann durch den gerade gedruckten Strang bzw. die geneigte Schicht darunter streifen. Die Meldung fasst alle betroffenen Segmente zusammen und nennt den steilsten Wert. | Neigung reduzieren (Amplitude, Übergangshöhe), eine spitzere Düse verwenden oder `cone_half_angle_deg` an die reale Düsengeometrie anpassen. |
+| `OUT_OF_BUILD_VOLUME` | Fehler | Ein Punkt liegt außerhalb des Bauraums aus dem Druckerprofil. | Teil verkleinern oder `build_volume` bzw. Ursprung im Profil prüfen. |
+| `NON_FINITE_VALUE` | Fehler | Koordinate oder Geschwindigkeit ist NaN/unendlich (meist durch extreme Parameter). | Parameter auf sinnvolle Werte zurücksetzen. |
+| `TEMP_ABOVE_EXTRUDER_MAX` | Fehler | Die angeforderte Düsentemperatur übersteigt `max_temp_c` des Extruders. | Material-Preset oder Temperatur-Offset anpassen. |
+| `TEMP_OUTSIDE_MATERIAL_RANGE` | Warnung | Die Düsentemperatur liegt außerhalb des Bereichs des Materialprofils. | Temperatur-Offset prüfen. |
+| `UNSUPPORTED_SPAN_WARNING` | Warnung | Freie Strangabschnitte (strand-wall/hybrid-vessel) sind länger als für Kühlung und Brücken realistisch. Zusammengefasst mit Anzahl und Maximalwert. | Bauteilkühlung erhöhen oder `fields_per_rev` vergrößern. |
+
+**Was die Prüfungen nicht abdecken:** Fahrbewegungen werden nur an ihren Endpunkten geprüft, nicht entlang der Strecke. Das Höhenfeld speichert je Rasterzelle nur das höchste Z und kennt daher keine Hinterschnitte. Start- und End-G-Code aus dem Druckerprofil werden nicht simuliert.
+
+### Beispielbilder
+
+Die Strangvorschauen aus `examples/preview/` zeigen, wie ein gültiger Export aussieht (erzeugt mit den Standard-Presets, ohne Befunde):
+
+| Non-planare Wellenvase (`nonplanar-vase`) | Freistrang-Gitterwand (`strand-wall`) |
+| --- | --- |
+| ![Wellenvase](../examples/preview/demo-wave-vase.png) | ![Gitterwand](../examples/preview/demo-strand-wall.png) |
+
+Dieselbe Ansicht erhältst du für dein eigenes Design über den Export **`.awstl`** (Strang-STL) oder **`.awglb`** (Heatmap für Volumenfluss bzw. Geschwindigkeit), etwa zur Kontrolle in SolidCraft oder in ArcWeave Studio.

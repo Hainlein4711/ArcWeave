@@ -2,6 +2,15 @@
 
 All notable changes to **ArcWeave** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- `arcweave-core`: `NOZZLE_FLANK_SLOPE` preflight warning when extrusion segments are steeper than the nozzle flank allows (`90° − cone_half_angle_deg`, or the lowest `LayeredPolygon` slice along the travel direction). Reported once with count and worst slope; disabled together with `safety.collision_check`.
+- CI: SolidCraft plugin check/test now runs as a matrix against SolidCraft 0.58.0 and 0.59.0.
+
+### Documentation
+- `docs/SOLIDCRAFT-ANLEITUNG.md`: new section on all finding codes with remedies, known limits of the checks, and example preview images.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

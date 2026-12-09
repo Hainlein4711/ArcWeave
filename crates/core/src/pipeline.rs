@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use crate::collision::HeightField;
+use crate::collision::{HeightField, flank_slope_limit_deg};
 use crate::error::CoreError;
 use crate::generators::find_generator;
 use crate::model::{
@@ -184,6 +184,11 @@ pub fn run_pipeline(
     let mut max_long_span_mm = 0.0_f64;
     let mut long_span_limit_mm = 0.0_f64;
     let mut first_long_span_idx: Option<usize> = None;
+    let mut steep_slope_count = 0usize;
+    let mut worst_slope_excess_deg = f64::NEG_INFINITY;
+    let mut worst_slope_deg = 0.0_f64;
+    let mut worst_slope_limit_deg = 0.0_f64;
+    let mut first_steep_slope_idx: Option<usize> = None;
 
     let mut cur_pos = [0.0_f64; 3];
 
@@ -311,9 +316,37 @@ pub fn run_pipeline(
                 }
             }
             if dist > 1e-6 {
-                let dz = (seg.end_mm[2] - cur_pos[2]).abs();
+                let dz_signed = seg.end_mm[2] - cur_pos[2];
+                let dz = dz_signed.abs();
                 let dxy = ((seg.end_mm[0] - cur_pos[0]).powi(2) + (seg.end_mm[1] - cur_pos[1]).powi(2)).sqrt();
                 overhang_deg = dz.atan2(dxy).to_degrees();
+
+                // Nozzle flank vs. strand slope: probe towards the material that rises above the
+                // tip (behind for descending strands, ahead for ascending ones).
+                if spec.safety.collision_check
+                    && dz > 1e-6
+                    && dxy > 1e-6
+                    && let Some((ext, _, _)) = lookup_tool(seg.tool_id)
+                {
+                    let sign = if dz_signed < 0.0 { -1.0 } else { 1.0 };
+                    let probe = [
+                        sign * (seg.end_mm[0] - cur_pos[0]),
+                        sign * (seg.end_mm[1] - cur_pos[1]),
+                    ];
+                    if let Some(limit) = flank_slope_limit_deg(&ext.head_envelope, probe)
+                        && overhang_deg > limit + FLANK_SLOPE_TOLERANCE_DEG
+                    {
+                        steep_slope_count += 1;
+                        if overhang_deg - limit > worst_slope_excess_deg {
+                            worst_slope_excess_deg = overhang_deg - limit;
+                            worst_slope_deg = overhang_deg;
+                            worst_slope_limit_deg = limit;
+                        }
+                        if first_steep_slope_idx.is_none() {
+                            first_steep_slope_idx = Some(idx);
+                        }
+                    }
+                }
             }
         }
 
@@ -352,6 +385,17 @@ pub fn run_pipeline(
         });
     }
 
+    if steep_slope_count > 0 {
+        findings.push(DiagnosticFinding {
+            severity: Severity::Warning,
+            code: "NOZZLE_FLANK_SLOPE".to_string(),
+            message: format!(
+                "{steep_slope_count} extrusion segment(s) are steeper than the nozzle flank allows (max {worst_slope_deg:.1} deg vs. limit {worst_slope_limit_deg:.1} deg) — the nozzle may drag through freshly printed material; reduce wave amplitude/slope or check the head envelope"
+            ),
+            segment_index: first_steep_slope_idx,
+        });
+    }
+
     if min_b[0].is_infinite() {
         min_b = [0.0; 3];
         max_b = [0.0; 3];
@@ -379,6 +423,10 @@ pub fn run_pipeline(
 
     Ok(ir)
 }
+
+/// Slope (degrees) a strand may exceed the nozzle flank limit before `NOZZLE_FLANK_SLOPE` is
+/// reported. Absorbs chord/discretisation noise of the generators.
+const FLANK_SLOPE_TOLERANCE_DEG: f64 = 1.0;
 
 /// Stadium cross-section area (rectangular core + semicircular ends) in mm^2.
 pub fn cross_section_area_mm2(width_mm: f64, height_mm: f64) -> f64 {

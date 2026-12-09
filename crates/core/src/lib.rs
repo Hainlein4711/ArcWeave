@@ -374,4 +374,77 @@ mod tests {
             .collect();
         assert_eq!(wide_warnings.len(), 1, "expected 1 summarized span warning, got {:?}", wide_warnings);
     }
+
+    #[test]
+    fn flank_slope_limit_follows_head_envelope() {
+        use crate::collision::flank_slope_limit_deg;
+
+        let cone = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.0,
+            cone_half_angle_deg: 60.0,
+            carriage_radius_mm: 18.0,
+            carriage_clearance_z_mm: 12.0,
+        };
+        let limit = flank_slope_limit_deg(&cone, [1.0, 0.0]).unwrap();
+        assert!((limit - 30.0).abs() < 1e-9);
+
+        // Asymmetric nozzle block: 1 mm high, reaches 2 mm towards +X and 4 mm towards -X.
+        let poly = HeadEnvelope::LayeredPolygon {
+            slices: vec![
+                PolygonSlice {
+                    z_above_tip_mm: 8.0,
+                    polygon_xy_mm: vec![[-30.0, -30.0], [30.0, -30.0], [30.0, 30.0], [-30.0, 30.0]],
+                },
+                PolygonSlice {
+                    z_above_tip_mm: 1.0,
+                    polygon_xy_mm: vec![[-4.0, -2.0], [2.0, -2.0], [2.0, 2.0], [-4.0, 2.0]],
+                },
+            ],
+        };
+        let plus_x = flank_slope_limit_deg(&poly, [1.0, 0.0]).unwrap();
+        let minus_x = flank_slope_limit_deg(&poly, [-3.0, 0.0]).unwrap();
+        assert!((plus_x - 0.5_f64.atan().to_degrees()).abs() < 1.0, "got {plus_x}");
+        assert!((minus_x - 0.25_f64.atan().to_degrees()).abs() < 1.0, "got {minus_x}");
+        assert!(flank_slope_limit_deg(&poly, [0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn steep_strands_against_blunt_nozzle_raise_one_summarized_warning() {
+        let spec = sample_vase_spec();
+        let material = find_material_preset("pla").unwrap();
+
+        // Default 45 deg cone: the sample vase stays well below the 45 deg flank limit.
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
+        assert!(
+            !ir.diagnostics.findings.iter().any(|f| f.code == "NOZZLE_FLANK_SLOPE"),
+            "unexpected flank warning: {:?}",
+            ir.diagnostics.findings
+        );
+
+        // Very blunt nozzle (85 deg half angle => 5 deg flank limit): the wave slopes exceed it.
+        let mut blunt = machine.clone();
+        blunt.extruders[0].head_envelope = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.0,
+            cone_half_angle_deg: 85.0,
+            carriage_radius_mm: 1.5,
+            carriage_clearance_z_mm: 0.1,
+        };
+        let ir = run_pipeline(&spec, &blunt, std::slice::from_ref(&material)).unwrap();
+        let flank: Vec<_> = ir
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "NOZZLE_FLANK_SLOPE")
+            .collect();
+        assert_eq!(flank.len(), 1, "expected one summarized flank warning, got {:?}", flank);
+        assert_eq!(flank[0].severity, Severity::Warning);
+        assert!(flank[0].segment_index.is_some());
+
+        // Disabling the collision check also disables the flank check.
+        let mut unchecked = spec.clone();
+        unchecked.safety.collision_check = false;
+        let ir = run_pipeline(&unchecked, &blunt, &[material]).unwrap();
+        assert!(!ir.diagnostics.findings.iter().any(|f| f.code == "NOZZLE_FLANK_SLOPE"));
+    }
 }
