@@ -447,4 +447,66 @@ mod tests {
         let ir = run_pipeline(&unchecked, &blunt, &[material]).unwrap();
         assert!(!ir.diagnostics.findings.iter().any(|f| f.code == "NOZZLE_FLANK_SLOPE"));
     }
+
+    #[test]
+    fn travel_sweeping_through_printed_wall_is_caught_between_clear_endpoints() {
+        use crate::generators::nonplanar_vase::empty_ir;
+        use crate::model::Segment;
+        use crate::pipeline::process_ir;
+
+        let seg = |kind: SegmentKind, end: [f64; 3]| Segment {
+            kind,
+            tool_id: 0,
+            end_mm: end,
+            width_mm: (kind == SegmentKind::Extrude).then_some(0.45),
+            height_mm: (kind == SegmentKind::Extrude).then_some(0.2),
+            speed_mm_s: 40.0,
+            dwell_s: None,
+            fan_part_pct: None,
+            fan_aux_pct: None,
+            nozzle_temp_c: None,
+            retract: false,
+            role: if kind == SegmentKind::Extrude { SegmentRole::Wall } else { SegmentRole::Travel },
+            flags: Vec::new(),
+        };
+        let spec = sample_vase_spec();
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let material = find_material_preset("pla").unwrap();
+        let build = |sweep_z: f64| {
+            empty_ir(
+                0,
+                0.4,
+                1.75,
+                "pla",
+                vec![
+                    seg(SegmentKind::Travel, [90.0, 100.0, 10.0]),
+                    // 20 mm wall at Z = 10 along X
+                    seg(SegmentKind::Extrude, [110.0, 100.0, 10.0]),
+                    seg(SegmentKind::Travel, [100.0, 70.0, 25.0]),
+                    seg(SegmentKind::Travel, [100.0, 70.0, sweep_z]),
+                    // Both ends are 30 mm from the wall (outside the 18 mm carriage radius),
+                    // but the middle of the move crosses it.
+                    seg(SegmentKind::Travel, [100.0, 130.0, sweep_z]),
+                ],
+            )
+        };
+
+        let low = process_ir(build(1.0), &spec, &machine, std::slice::from_ref(&material)).unwrap();
+        let hits: Vec<_> = low
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "HEAD_COLLISION")
+            .collect();
+        assert_eq!(hits.len(), 1, "expected one collision on the sweeping travel, got {:?}", hits);
+        assert_eq!(hits[0].segment_index, Some(4));
+        assert!(low.diagnostics.segment_metrics[4].collision_margin_mm < 0.0);
+
+        let high = process_ir(build(25.0), &spec, &machine, &[material]).unwrap();
+        assert!(
+            !high.diagnostics.findings.iter().any(|f| f.code == "HEAD_COLLISION"),
+            "unexpected collision: {:?}",
+            high.diagnostics.findings
+        );
+    }
 }

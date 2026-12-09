@@ -203,7 +203,7 @@ Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-
 
 | Code | Stufe | Bedeutung | Abhilfe |
 | --- | --- | --- | --- |
-| `HEAD_COLLISION` | Fehler | Die Druckkopf-Hüllkurve (Düsenkegel, Schlitten bzw. Polygon-Schichten) taucht an einem Segment-Endpunkt in bereits gedrucktes Material ein. Grundlage ist ein Höhenfeld im 1-mm-Raster. | `wave_amplitude_mm` verringern, `wave_count` erhöhen, Teil niedriger machen oder die Hüllkurve im Druckerprofil an den echten Kopf anpassen. |
+| `HEAD_COLLISION` | Fehler | Die Druckkopf-Hüllkurve (Düsenkegel, Schlitten bzw. Polygon-Schichten) taucht an einem Segment-Endpunkt oder entlang einer Fahrbewegung in bereits gedrucktes Material ein. Grundlage ist ein Höhenfeld im 1-mm-Raster. | `wave_amplitude_mm` verringern, `wave_count` erhöhen, Teil niedriger machen oder die Hüllkurve im Druckerprofil an den echten Kopf anpassen. |
 | `NOZZLE_FLANK_SLOPE` | Warnung | Strangabschnitte sind steiler, als die Düsenflanke erlaubt. Bei einem Kegel mit halbem Öffnungswinkel *w* liegt die Grenze bei 90° − *w* (Standard 45°). Bei Polygon-Hüllkurven zählt die unterste Schicht in Bewegungsrichtung. Die Düse kann dann durch den gerade gedruckten Strang bzw. die geneigte Schicht darunter streifen. Die Meldung fasst alle betroffenen Segmente zusammen und nennt den steilsten Wert. | Neigung reduzieren (Amplitude, Übergangshöhe), eine spitzere Düse verwenden oder `cone_half_angle_deg` an die reale Düsengeometrie anpassen. |
 | `OUT_OF_BUILD_VOLUME` | Fehler | Ein Punkt liegt außerhalb des Bauraums aus dem Druckerprofil. | Teil verkleinern oder `build_volume` bzw. Ursprung im Profil prüfen. |
 | `NON_FINITE_VALUE` | Fehler | Koordinate oder Geschwindigkeit ist NaN/unendlich (meist durch extreme Parameter). | Parameter auf sinnvolle Werte zurücksetzen. |
@@ -211,7 +211,7 @@ Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-
 | `TEMP_OUTSIDE_MATERIAL_RANGE` | Warnung | Die Düsentemperatur liegt außerhalb des Bereichs des Materialprofils. | Temperatur-Offset prüfen. |
 | `UNSUPPORTED_SPAN_WARNING` | Warnung | Freie Strangabschnitte (strand-wall/hybrid-vessel) sind länger als für Kühlung und Brücken realistisch. Zusammengefasst mit Anzahl und Maximalwert. | Bauteilkühlung erhöhen oder `fields_per_rev` vergrößern. |
 
-**Was die Prüfungen nicht abdecken:** Fahrbewegungen werden nur an ihren Endpunkten geprüft, nicht entlang der Strecke. Das Höhenfeld speichert je Rasterzelle nur das höchste Z und kennt daher keine Hinterschnitte. Start- und End-G-Code aus dem Druckerprofil werden nicht simuliert.
+**Was die Prüfungen nicht abdecken:** Fahrbewegungen werden alle 2 mm entlang der Strecke geprüft, Extrusionen nur an ihren Endpunkten. Das Höhenfeld speichert je Rasterzelle nur das höchste Z und kennt daher keine Hinterschnitte. Start- und End-G-Code aus dem Druckerprofil werden nicht simuliert.
 
 ### Beispielbilder
 

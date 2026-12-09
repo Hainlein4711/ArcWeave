@@ -31,7 +31,18 @@ pub fn run_pipeline(
     let generator = find_generator(&spec.generator_id)
         .ok_or_else(|| CoreError::UnknownGenerator(spec.generator_id.clone()))?;
 
-    let mut ir = generator.generate(spec, machine, materials)?;
+    let ir = generator.generate(spec, machine, materials)?;
+    process_ir(ir, spec, machine, materials)
+}
+
+/// Applies flow/speed limits, layer-time slowdown, collision and preflight checks to a
+/// generated toolpath. Split from [`run_pipeline`] so checks can be tested on hand-built paths.
+pub(crate) fn process_ir(
+    mut ir: ToolpathIR,
+    spec: &ProjectSpec,
+    machine: &MachineProfile,
+    materials: &[MaterialProfile],
+) -> Result<ToolpathIR, CoreError> {
 
     if ir.segments.len() > spec.safety.max_segments_limit {
         return Err(CoreError::ValidationFailed(format!(
@@ -268,15 +279,37 @@ pub fn run_pipeline(
             && spec.safety.collision_check
             && (seg.kind == SegmentKind::Extrude || (idx > 0 && seg.kind == SegmentKind::Travel))
         {
+            // Check the end point plus interior points of long travel moves, so a travel that
+            // sweeps across printed material is caught even when both ends are clear. Extrusions
+            // follow the material they lay down; sampling them only adds 1 mm grid noise.
+            let mut worst_point = seg.end_mm;
             collision_margin =
                 heightfield.evaluate_head_clearance(seg.end_mm[0], seg.end_mm[1], seg.end_mm[2], &ext.head_envelope);
+            let interior = if seg.kind == SegmentKind::Travel && dist > COLLISION_SAMPLE_STEP_MM {
+                (dist / COLLISION_SAMPLE_STEP_MM).ceil() as usize - 1
+            } else {
+                0
+            };
+            for k in 1..=interior {
+                let t = k as f64 / (interior + 1) as f64;
+                let p = [
+                    cur_pos[0] + (seg.end_mm[0] - cur_pos[0]) * t,
+                    cur_pos[1] + (seg.end_mm[1] - cur_pos[1]) * t,
+                    cur_pos[2] + (seg.end_mm[2] - cur_pos[2]) * t,
+                ];
+                let c = heightfield.evaluate_head_clearance(p[0], p[1], p[2], &ext.head_envelope);
+                if c < collision_margin {
+                    collision_margin = c;
+                    worst_point = p;
+                }
+            }
             if collision_margin < -0.05 {
                 findings.push(DiagnosticFinding {
                     severity: Severity::Error,
                     code: "HEAD_COLLISION".to_string(),
                     message: format!(
                         "head envelope collision at segment {idx} ({:.2}, {:.2}, {:.2}): clearance {collision_margin:.2} mm",
-                        seg.end_mm[0], seg.end_mm[1], seg.end_mm[2]
+                        worst_point[0], worst_point[1], worst_point[2]
                     ),
                     segment_index: Some(idx),
                 });
@@ -423,6 +456,10 @@ pub fn run_pipeline(
 
     Ok(ir)
 }
+
+/// Spacing (mm) of interior collision samples along long travel moves (twice the 1 mm heightfield
+/// cell). The envelope is far wider than this step, so an obstacle cannot pass between samples.
+const COLLISION_SAMPLE_STEP_MM: f64 = 2.0;
 
 /// Slope (degrees) a strand may exceed the nozzle flank limit before `NOZZLE_FLANK_SLOPE` is
 /// reported. Absorbs chord/discretisation noise of the generators.
