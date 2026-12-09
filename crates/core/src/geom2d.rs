@@ -71,6 +71,18 @@ pub fn inset(r: &Region, d: f64) -> Region {
     r.outline(&style)
 }
 
+/// Grows a region by `d` mm (shrinks for negative `d`) with rounded corners.
+pub fn offset_round(r: &Region, d: f64) -> Region {
+    if r.is_empty() {
+        return Vec::new();
+    }
+    if d.abs() < 1e-9 {
+        return r.clone();
+    }
+    let style = OutlineStyle::new(d).line_join(LineJoin::Round(0.3));
+    r.outline(&style)
+}
+
 pub fn area(r: &Region) -> f64 {
     r.iter().flatten().map(|c| signed_area(c)).sum()
 }

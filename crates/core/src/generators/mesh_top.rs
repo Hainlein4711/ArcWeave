@@ -108,10 +108,15 @@ impl PathGenerator for MeshTopGenerator {
         let footprint = footprint(&mesh);
         let np_field = grid.field(&np);
         let mut np_region = geom2d::intersection(&footprint, &geom2d::iso_region(&np_field));
-        // Opening (shrink, then grow back) removes the grid's stair steps and thin spurs; the
-        // result stays inside the checked zone.
+        // Opening (shrink, then grow back, rounded) removes thin spurs and outer stair corners
+        // and stays inside the checked zone. A small closing afterwards fills the inner stair
+        // corners and pinholes of the grid; it may reach up to 1.5 cells past the zone, which
+        // the field's raster allowance (0.75 mm) and the pipeline's head check cover.
         let smooth = (grid.cell * 2.0).max(w);
-        np_region = geom2d::inset(&geom2d::inset(&np_region, smooth), -smooth);
+        np_region = geom2d::offset_round(&geom2d::offset_round(&np_region, -smooth), smooth);
+        let close = grid.cell * 1.5;
+        np_region = geom2d::offset_round(&geom2d::offset_round(&np_region, close), -close);
+        np_region = geom2d::intersection(&np_region, &footprint);
         np_region.retain(|s| geom2d::signed_area(&s[0]) > (2.0 * w) * (2.0 * w));
         let np_area = geom2d::area(&np_region);
         let fp_area = geom2d::area(&footprint).max(1e-9);
