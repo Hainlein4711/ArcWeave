@@ -5,11 +5,18 @@ All notable changes to **ArcWeave** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `mesh-nonplanar-top` generator: solid print of any closed SolidCraft body (walls, solid and sparse infill per planar layer) whose top skin follows the body's top surface where the slope and the head envelope allow. The lowest skin layer varies its bead height to fill the planar staircase. New form fields `wall_count`, `top_layers`, `infill_percent`, `max_top_slope_deg`; new segment roles `infill` and `non_planar_top`.
+- `mesh-vase` generator: continuous spiral along the outer skin of any closed SolidCraft body, read via `model.mesh` (form fields `mesh_body`, `mesh_tolerance_mm`, `point_spacing_mm`). Plugins request `model.mesh` and a fuel limit of 1e11.
+- `arcweave-core`: `mesh` (planar sections of triangle meshes) and `geom2d` (Boolean operations, insets, hatching, iso-contours) modules. New dependency `i_overlay` (MIT OR Apache-2.0).
 - `arcweave-core`: `NOZZLE_FLANK_SLOPE` preflight warning when extrusion segments are steeper than the nozzle flank allows (`90° − cone_half_angle_deg`, or the lowest `LayeredPolygon` slice along the travel direction). Reported once with count and worst slope; disabled together with `safety.collision_check`.
 - `arcweave-core`: `HEAD_COLLISION` now also samples travel moves every 2 mm, so a travel that sweeps across printed material is caught even when both end points are clear.
 - CI: SolidCraft plugin check/test now runs as a matrix against SolidCraft 0.58.0 and 0.59.0.
 
+### Changed
+- `HEAD_COLLISION` check skips material at most 0.02 mm above the nozzle tip and keeps per-block height maxima; 3-4x faster with the same findings.
+
 ### Documentation
+- `docs/SOLIDCRAFT-ANLEITUNG.md`: printing your own bodies with `mesh-vase` and `mesh-nonplanar-top`.
 - `docs/SOLIDCRAFT-ANLEITUNG.md`: new section on all finding codes with remedies, known limits of the checks, and example preview images.
 
 ## [0.1.0] - 2026-12-08

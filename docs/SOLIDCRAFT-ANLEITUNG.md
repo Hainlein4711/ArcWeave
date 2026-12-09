@@ -125,6 +125,17 @@ cargo run -p arcweave-xtask -- build-examples
 | `nonplanar-vase` | Spiral-Vase mit sinusförmiger Z-Wellenmodulation und kontinuierlicher Extrusion | `height_mm`, `base_radius_mm`, `top_radius_mm`, `profile_shape`, `wave_amplitude_mm`, `wave_count`, `twist_deg`, `segments_per_rev`, `layer_height_mm`, `line_width_mm`, `speed_mm_s`, `bottom_layers`, `svg_outline` |
 | `strand-wall` | Offenes, räumlich verwobenes Freistrang-Gitter | `height_mm`, `base_radius_mm`, `top_radius_mm`, `profile_shape`, `rounds` (1–3), `fields_per_rev` (4–48), `twist_deg`, `line_width_mm`, `speed_mm_s`, `bottom_layers`, `svg_outline`, optional `secondary_material_preset` |
 | `strand-calib` | Kalibrierstruktur zum Testen freitragender Stränge und Geschwindigkeitsbereiche | `layer_height_mm`, `line_width_mm` |
+| `mesh-vase` | Spirale entlang der Außenhaut eines beliebigen geschlossenen SolidCraft-Körpers, optional mit Boden und Z-Welle | `mesh_body`, `mesh_tolerance_mm`, `point_spacing_mm`, `layer_height_mm`, `line_width_mm`, `bottom_layers`, `wave_amplitude_mm` |
+| `mesh-nonplanar-top` | Massiver Druck eines beliebigen geschlossenen Körpers: planare Wände und Füllung, die obersten Schichten folgen der gewölbten Oberseite | `mesh_body`, `mesh_tolerance_mm`, `wall_count`, `infill_percent`, `top_layers`, `max_top_slope_deg`, `bottom_layers`, `layer_height_mm`, `line_width_mm`, `point_spacing_mm` |
+
+### Eigene Körper drucken (`mesh-vase`, `mesh-nonplanar-top`)
+
+1. Generator wählen und unter **Body to Print** den Körpernamen eintragen (z. B. `Body1`). Das Plugin liest das Netz mit `model.mesh`; gespeichert werden nur Name und Parameter.
+2. **Mesh Tolerance** auf 0 lassen: Bis 120 mm Kantenlänge wird mit 0,05 mm gelesen, darüber gröber. SolidCraft nimmt höchstens 16 384 Dreiecke an und bricht sonst den ganzen Aufruf ab; dann die Toleranz erhöhen.
+3. Bei `mesh-nonplanar-top` bestimmt **Max. Non-Planar Slope** die steilste Oberseite, die gewölbt gedruckt wird. Das Kopfprofil senkt die Grenze oft weiter: Mit einer flachen Düsenspitze von 1,5 mm Radius (Profil generic-klipper) sind nur etwa 10–12° möglich. Steilere Bereiche bekommen planare Deckschichten. Der Befund `mesh_nonplanar_share` nennt den Anteil.
+4. Die Oberseite wird zuletzt gedruckt, nach allen planaren Schichten. Fahrten zwischen gewölbten Bahnen heben 0,8 mm über das nahe Material an.
+
+Grenzen: Der Rand der gewölbten Zone ist im 0,4-mm-Raster gezackt. Unterseiten werden nur an der untersten Fläche erkannt, Flächen unter Überhängen bekommen keine eigene Vollschicht, und Stützmaterial gibt es nicht.
 
 ### Eingebaute Maschinen- und Material-Presets
 
@@ -210,6 +221,8 @@ Bei einem gesunden Setup melden alle `check`-Aufrufe `no problems`, alle `test`-
 | `TEMP_ABOVE_EXTRUDER_MAX` | Fehler | Die angeforderte Düsentemperatur übersteigt `max_temp_c` des Extruders. | Material-Preset oder Temperatur-Offset anpassen. |
 | `TEMP_OUTSIDE_MATERIAL_RANGE` | Warnung | Die Düsentemperatur liegt außerhalb des Bereichs des Materialprofils. | Temperatur-Offset prüfen. |
 | `UNSUPPORTED_SPAN_WARNING` | Warnung | Freie Strangabschnitte (strand-wall/hybrid-vessel) sind länger als für Kühlung und Brücken realistisch. Zusammengefasst mit Anzahl und Maximalwert. | Bauteilkühlung erhöhen oder `fields_per_rev` vergrößern. |
+| `mesh_nonplanar_share` | Info | Anteil der Draufsicht, der gewölbte Deckschichten bekommt (`mesh-nonplanar-top`). | Bei kleinem Anteil `max_top_slope_deg` prüfen oder die Kopf-Hüllkurve im Druckerprofil an die echte Düse anpassen. |
+| `mesh_no_nonplanar_top` | Warnung | Keine Stelle der Oberseite ist flach genug für gewölbte Schichten; die Oberseite wird planar gedruckt. | Wie oben. |
 
 **Was die Prüfungen nicht abdecken:** Fahrbewegungen werden alle 2 mm entlang der Strecke geprüft, Extrusionen nur an ihren Endpunkten. Das Höhenfeld speichert je Rasterzelle nur das höchste Z und kennt daher keine Hinterschnitte. Start- und End-G-Code aus dem Druckerprofil werden nicht simuliert.
 

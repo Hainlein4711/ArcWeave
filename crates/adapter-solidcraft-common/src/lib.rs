@@ -676,6 +676,39 @@ mod tests {
     }
 
     #[test]
+    fn mesh_nonplanar_top_maps_form_fields_and_exports_all_slots() {
+        let params = PluginParams {
+            generator: Some(MESH_TOP_ID.into()),
+            mesh_body: Some("Kasten".into()),
+            wall_count: Some(3),
+            top_layers: Some(4),
+            infill_percent: Some(20),
+            max_top_slope_deg: Some(25.0),
+            layer_height_mm: Some(0.3),
+            line_width_mm: Some(0.5),
+            ..Default::default()
+        };
+        let (mut spec, machine, materials, _) =
+            build_spec_and_profiles(&params, None, None, None, None).unwrap();
+        for (k, v) in [("wall_count", json!(3)), ("top_layers", json!(4)), ("infill_percent", json!(20)), ("max_top_slope_deg", json!(25.0))] {
+            assert_eq!(spec.params.get(k), Some(&v), "{k}");
+        }
+        assert_eq!(mesh_request(&spec, &params, None).map(|r| r.0).as_deref(), Some("Kasten"));
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../core/tests/fixtures/solidcraft_kasten_005.json"
+        ))
+        .unwrap();
+        attach_body_mesh(&mut spec, &raw).unwrap();
+        let diag = run_diagnostics(&spec, &machine, &materials, false).unwrap();
+        assert!(diag.ok, "unexpected findings: {:?}", diag.findings);
+        for slot in ["gcode", "gcode3mf", "strand-stl", "strand-glb"] {
+            let bytes = export_bytes(slot, &spec, &machine, &materials).unwrap();
+            assert!(bytes.len() > 1000, "{slot}");
+        }
+    }
+
+    #[test]
     fn builds_spec_with_design_dimensions_and_exports_all_slots() {
         let params = PluginParams {
             height_mm: None,
