@@ -139,20 +139,39 @@ impl PathGenerator for MeshTopGenerator {
         let tool = assign.tool_id;
         let mut out = Emitter { segs: Vec::new(), pos: None, tool, temp };
 
-        // 1. Planar layers.
-        let mut k = 0usize;
-        loop {
-            let z = (k as f64 + 1.0) * h;
-            if z > body_top + 1e-6 {
-                break;
-            }
-            let section = mesh.section_at(z - h * 0.5)?;
+        // 1. Planar layers. All sections first: solid skins come from comparing neighbours.
+        let layer_count = ((body_top + 1e-6) / h).floor() as usize;
+        let mut sections: Vec<Region> = Vec::with_capacity(layer_count);
+        for k in 0..layer_count {
+            let section = mesh.section_at((k as f64 + 0.5) * h)?;
             let contours: Vec<Path> = section
                 .contours
                 .iter()
                 .map(|c| c.points_mm.iter().map(|q| [q[0], q[1]]).collect())
                 .collect();
-            let mut region = geom2d::region_from_contours(&contours);
+            sections.push(geom2d::region_from_contours(&contours));
+        }
+        // Area covered by all sections in `range` (empty when the range leaves the body).
+        let covered = |range: std::ops::RangeInclusive<i64>| -> Region {
+            let mut acc: Option<Region> = None;
+            for j in range {
+                if j < 0 || j as usize >= sections.len() {
+                    return Vec::new();
+                }
+                let s = &sections[j as usize];
+                acc = Some(match acc {
+                    None => s.clone(),
+                    Some(a) => geom2d::intersection(&a, s),
+                });
+                if acc.as_ref().is_some_and(|a| a.is_empty()) {
+                    return Vec::new();
+                }
+            }
+            acc.unwrap_or_default()
+        };
+        for k in 0..layer_count {
+            let z = (k as f64 + 1.0) * h;
+            let mut region = sections[k].clone();
             if !np_region.is_empty() {
                 let cut: Vec<f64> = (0..grid.top.len())
                     .map(|i| {
@@ -169,7 +188,6 @@ impl PathGenerator for MeshTopGenerator {
                 region = geom2d::difference(&region, &cut_region);
             }
             if region.is_empty() {
-                k += 1;
                 continue;
             }
             let fan = if (k as u32) < mat.cooling.first_layers_fan_off { 0.0 } else { fan_max };
@@ -191,16 +209,17 @@ impl PathGenerator for MeshTopGenerator {
             // Infill: solid near bottom/top surfaces, sparse elsewhere.
             let area = geom2d::inset(&region, w * 0.5 + pitch * (walls as f64 - 0.5));
             if !area.is_empty() {
-                let solid_f: Vec<f64> = (0..grid.top.len())
-                    .map(|i| {
-                        let (t, b) = (grid.top[i], grid.bot[i]);
-                        let top_s = if t.is_finite() && np[i] <= 0.0 { n * h - (t - z) + 1e-3 } else { -1.0 };
-                        let bot_s = if b.is_finite() { bottom_layers as f64 * h - (z - b) + 1e-3 } else { -1.0 };
-                        top_s.max(bot_s)
-                    })
-                    .collect();
-                let solid_mask = geom2d::iso_region(&grid.field(&solid_f));
-                let solid = geom2d::intersection(&area, &solid_mask);
+                // Solid where the body ends within `top_layers` above or `bottom_layers` below.
+                // Under the non-planar zone the body continues, so those layers stay sparse.
+                let ki = k as i64;
+                let above = covered(ki + 1..=ki + top_layers as i64);
+                let below = if bottom_layers == 0 {
+                    area.clone()
+                } else {
+                    covered(ki - bottom_layers as i64..=ki - 1)
+                };
+                let supported = geom2d::intersection(&above, &below);
+                let solid = geom2d::difference(&area, &supported);
                 let sparse = geom2d::difference(&area, &solid);
                 let angle = if k.is_multiple_of(2) { 45f64 } else { -45f64 }.to_radians();
                 let role = if first_layer { SegmentRole::Bottom } else { SegmentRole::Infill };
@@ -216,7 +235,6 @@ impl PathGenerator for MeshTopGenerator {
                     }
                 }
             }
-            k += 1;
         }
         if out.segs.is_empty() {
             return Err(CoreError::InvalidSpec("body mesh gives no printable layers".into()));
@@ -262,7 +280,7 @@ impl PathGenerator for MeshTopGenerator {
     }
 }
 
-/// Top and bottom surface heights of the body on a regular XY grid.
+/// Top surface height of the body on a regular XY grid.
 pub(crate) struct SurfaceGrid {
     x0: f64,
     y0: f64,
@@ -271,8 +289,6 @@ pub(crate) struct SurfaceGrid {
     ny: usize,
     /// Highest upward-facing surface per node (NaN outside the body's top view).
     top: Vec<f64>,
-    /// Lowest downward-facing surface per node.
-    bot: Vec<f64>,
 }
 
 impl SurfaceGrid {
@@ -285,11 +301,10 @@ impl SurfaceGrid {
         let nx = ((hi[0] - x0) / cell).ceil() as usize + 2;
         let ny = ((hi[1] - y0) / cell).ceil() as usize + 2;
         let mut top = vec![f64::NAN; nx * ny];
-        let mut bot = vec![f64::NAN; nx * ny];
         for t in &mesh.triangles {
             let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
             let nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-            if nz.abs() < 1e-12 {
+            if nz < 1e-12 {
                 continue;
             }
             let i0 = (((a[0].min(b[0]).min(c[0])) - x0) / cell).floor().max(0.0) as usize;
@@ -309,17 +324,13 @@ impl SurfaceGrid {
                     }
                     let z = l1 * a[2] + l2 * b[2] + l3 * c[2];
                     let k = j * nx + i;
-                    if nz > 0.0 {
-                        if top[k].is_nan() || top[k] < z {
-                            top[k] = z;
-                        }
-                    } else if bot[k].is_nan() || bot[k] > z {
-                        bot[k] = z;
+                    if top[k].is_nan() || top[k] < z {
+                        top[k] = z;
                     }
                 }
             }
         }
-        Self { x0, y0, cell, nx, ny, top, bot }
+        Self { x0, y0, cell, nx, ny, top }
     }
 
     fn field<'a>(&self, values: &'a [f64]) -> GridField<'a> {

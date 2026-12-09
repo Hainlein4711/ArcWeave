@@ -198,3 +198,52 @@ fn full_infill_matches_body_volume() {
         assert!((printed / body - 1.0).abs() < 0.03, "{name}");
     }
 }
+
+/// Square column (half width `c`, height `zc`) carrying a square plate (half width `p`,
+/// up to `zp`): the plate's underside is an overhang above the build plate.
+fn table(c: f64, zc: f64, p: f64, zp: f64) -> TriMesh {
+    let sq = |s: f64, z: f64| vec![[-s, -s, z], [s, -s, z], [s, s, z], [-s, s, z]];
+    let mut positions = Vec::new();
+    positions.extend(sq(c, 0.0)); // 0..4 column bottom
+    positions.extend(sq(c, zc)); // 4..8 column top = plate underside, inner ring
+    positions.extend(sq(p, zc)); // 8..12 plate underside, outer ring
+    positions.extend(sq(p, zp)); // 12..16 plate top
+    let mut triangles = vec![[0, 2, 1], [0, 3, 2], [12, 13, 14], [12, 14, 15]];
+    for i in 0..4u32 {
+        let j = (i + 1) % 4;
+        triangles.push([i, j, 4 + j]); // column side
+        triangles.push([i, 4 + j, 4 + i]);
+        triangles.push([8 + i, 8 + j, 12 + j]); // plate side
+        triangles.push([8 + i, 12 + j, 12 + i]);
+        triangles.push([4 + i, 4 + j, 8 + j]); // underside ring, facing down
+        triangles.push([4 + i, 8 + j, 8 + i]);
+    }
+    let m = TriMesh { positions, triangles };
+    m.validate().unwrap();
+    m
+}
+
+#[test]
+fn overhang_underside_gets_solid_layers() {
+    let ir = run(&spec(table(5.0, 10.0, 20.0, 14.0), &[("infill_percent", json!(0)), ("max_top_slope_deg", json!(0))]));
+    assert!(errors(&ir).is_empty(), "{:?}", errors(&ir));
+    let mut cur = [0.0; 3];
+    let mut len_at = |z0: f64, z1: f64, cur: &mut [f64; 3]| {
+        let mut l = 0.0;
+        for s in &ir.segments {
+            if s.kind == SegmentKind::Extrude && s.role == SegmentRole::Infill && s.end_mm[2] > z0 && s.end_mm[2] < z1 {
+                l += ((s.end_mm[0] - cur[0]).powi(2) + (s.end_mm[1] - cur[1]).powi(2)).sqrt();
+            }
+            if s.kind != SegmentKind::LayerMark { *cur = s.end_mm; }
+        }
+        l
+    };
+    // First plate layer (z = 10.2): solid over the plate minus the walls.
+    let first = len_at(10.1, 10.3, &mut cur);
+    let pitch = 0.45 - 0.2 * (1.0 - std::f64::consts::FRAC_PI_4);
+    let inner = 40.0 - 2.0 * 0.45 * 2.0;
+    let want = inner * inner / pitch;
+    assert!((first / want - 1.0).abs() < 0.1, "{first} vs {want}");
+    // Middle of the plate (z = 12.0) with 0 % infill: nothing.
+    assert!(len_at(11.9, 12.1, &mut cur) < 1.0);
+}
