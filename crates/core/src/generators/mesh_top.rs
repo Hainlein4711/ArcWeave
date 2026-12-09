@@ -169,9 +169,9 @@ impl PathGenerator for MeshTopGenerator {
             }
             acc.unwrap_or_default()
         };
-        for k in 0..layer_count {
+        for (k, section) in sections.iter().enumerate() {
             let z = (k as f64 + 1.0) * h;
-            let mut region = sections[k].clone();
+            let mut region = section.clone();
             if !np_region.is_empty() {
                 let cut: Vec<f64> = (0..grid.top.len())
                     .map(|i| {
