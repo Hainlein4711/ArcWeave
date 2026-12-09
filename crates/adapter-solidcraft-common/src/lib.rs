@@ -49,6 +49,10 @@ pub struct PluginParams {
     pub mesh_body: Option<String>,
     pub mesh_tolerance_mm: Option<f64>,
     pub point_spacing_mm: Option<f64>,
+    pub wall_count: Option<u32>,
+    pub top_layers: Option<u32>,
+    pub infill_percent: Option<u32>,
+    pub max_top_slope_deg: Option<f64>,
 }
 
 impl PluginParams {
@@ -332,8 +336,20 @@ pub fn build_spec_and_profiles(
     if let Some(v) = params.point_spacing_mm {
         map.insert("point_spacing_mm".into(), json!(v));
     }
+    if let Some(v) = params.wall_count {
+        map.insert("wall_count".into(), json!(v));
+    }
+    if let Some(v) = params.top_layers {
+        map.insert("top_layers".into(), json!(v));
+    }
+    if let Some(v) = params.infill_percent {
+        map.insert("infill_percent".into(), json!(v));
+    }
+    if let Some(v) = params.max_top_slope_deg {
+        map.insert("max_top_slope_deg".into(), json!(v));
+    }
 
-    let geometry_inputs = if generator_id == MESH_VASE_ID {
+    let geometry_inputs = if is_mesh_generator(&generator_id) {
         // The mesh itself is attached by the host adapter (`attach_body_mesh`).
         mesh_body_name(params, saved_spec).map(|body| {
             vec![GeometryInput::Mesh {
@@ -520,8 +536,15 @@ pub fn parse_spec_from_notes_json(notes_json: &str) -> Option<(Value, ProjectSpe
 
 /// Generator id of the CAD-body spiral vase.
 pub const MESH_VASE_ID: &str = "mesh-vase";
+/// Generator id of the CAD-body solid print with non-planar top layers.
+pub const MESH_TOP_ID: &str = "mesh-nonplanar-top";
 
-/// The body to read for `mesh-vase`: from the form, else from the saved spec.
+/// True for generators that read a CAD body mesh via `model.mesh`.
+pub fn is_mesh_generator(id: &str) -> bool {
+    id == MESH_VASE_ID || id == MESH_TOP_ID
+}
+
+/// The body to read for a mesh generator: from the form, else from the saved spec.
 pub fn mesh_body_name(params: &PluginParams, saved_spec: Option<&ProjectSpec>) -> Option<String> {
     params
         .mesh_body
@@ -547,7 +570,7 @@ pub fn mesh_request(
     params: &PluginParams,
     body_bounds: Option<DesignBounds>,
 ) -> Option<(String, f64)> {
-    if spec.generator_id != MESH_VASE_ID {
+    if !is_mesh_generator(&spec.generator_id) {
         return None;
     }
     let body = spec.geometry_inputs.iter().flatten().find_map(|g| match g {

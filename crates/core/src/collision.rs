@@ -200,7 +200,7 @@ pub fn flank_slope_limit_deg(envelope: &HeadEnvelope, probe_dir_xy: [f64; 2]) ->
     }
 }
 
-fn envelope_bottom_z(rel_x: f64, rel_y: f64, dist_xy: f64, envelope: &HeadEnvelope) -> Option<f64> {
+pub(crate) fn envelope_bottom_z(rel_x: f64, rel_y: f64, dist_xy: f64, envelope: &HeadEnvelope) -> Option<f64> {
     match envelope {
         HeadEnvelope::ConeCylinder {
             nozzle_tip_radius_mm,
@@ -253,3 +253,4 @@ fn point_in_polygon(px: f64, py: f64, poly: &[[f64; 2]]) -> bool {
     }
     inside
 }
+

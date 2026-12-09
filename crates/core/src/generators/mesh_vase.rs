@@ -406,7 +406,7 @@ impl PathGenerator for MeshVaseGenerator {
 }
 
 /// The body mesh from the spec, moved so it stands on Z = 0 centred on the plate.
-fn placed_mesh(spec: &ProjectSpec, plate: [f64; 2]) -> Result<TriMesh, CoreError> {
+pub(crate) fn placed_mesh(spec: &ProjectSpec, plate: [f64; 2]) -> Result<TriMesh, CoreError> {
     let input = spec.geometry_inputs.iter().flatten().find_map(|g| match g {
         GeometryInput::Mesh {
             positions_mm,
@@ -635,7 +635,7 @@ fn is_star_shaped(pts: &[[f64; 3]], c: [f64; 2]) -> bool {
     })
 }
 
-fn finding(severity: Severity, code: &str, message: &str) -> DiagnosticFinding {
+pub(crate) fn finding(severity: Severity, code: &str, message: &str) -> DiagnosticFinding {
     DiagnosticFinding {
         severity,
         code: code.to_string(),
@@ -644,7 +644,7 @@ fn finding(severity: Severity, code: &str, message: &str) -> DiagnosticFinding {
     }
 }
 
-fn travel(tool: u8, end: [f64; 3], temp: f64) -> Segment {
+pub(crate) fn travel(tool: u8, end: [f64; 3], temp: f64) -> Segment {
     Segment {
         kind: SegmentKind::Travel,
         tool_id: tool,
@@ -662,7 +662,7 @@ fn travel(tool: u8, end: [f64; 3], temp: f64) -> Segment {
     }
 }
 
-fn layer_mark(tool: u8, end: [f64; 3], role: SegmentRole) -> Segment {
+pub(crate) fn layer_mark(tool: u8, end: [f64; 3], role: SegmentRole) -> Segment {
     Segment {
         kind: SegmentKind::LayerMark,
         tool_id: tool,
@@ -681,7 +681,7 @@ fn layer_mark(tool: u8, end: [f64; 3], role: SegmentRole) -> Segment {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn extrude(
+pub(crate) fn extrude(
     tool: u8,
     end: [f64; 3],
     w: f64,

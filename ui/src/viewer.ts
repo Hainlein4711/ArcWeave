@@ -407,6 +407,12 @@ function segmentColor(
       case "non_planar_wall":
         out.setHex(0x34d399);
         return;
+      case "non_planar_top":
+        out.setHex(0xf472b6);
+        return;
+      case "infill":
+        out.setHex(0x94a3b8);
+        return;
       case "calib":
         out.setHex(0xa78bfa);
         return;

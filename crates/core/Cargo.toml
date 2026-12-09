@@ -11,3 +11,4 @@ description = "Printer-agnostic, I/O-free non-planar 3D printing toolpath genera
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+i_overlay.workspace = true

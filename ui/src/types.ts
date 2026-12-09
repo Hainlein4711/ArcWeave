@@ -125,6 +125,8 @@ export interface ToolpathSegment {
     | "bottom"
     | "wall"
     | "non_planar_wall"
+    | "infill"
+    | "non_planar_top"
     | "free_strand"
     | "bridge"
     | "support"

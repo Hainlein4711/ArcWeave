@@ -1,6 +1,7 @@
 pub mod collision;
 pub mod error;
 pub mod generators;
+pub mod geom2d;
 pub mod mesh;
 pub mod model;
 pub mod pipeline;

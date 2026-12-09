@@ -16,7 +16,8 @@
         { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
         { "const": "hybrid-vessel", "title": "Hybrid Vessel (solid base -> free-strand crown)" },
         { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" },
-        { "const": "mesh-vase", "title": "Mesh Spiral Vase (follow a CAD body)" }
+        { "const": "mesh-vase", "title": "Mesh Spiral Vase (follow a CAD body)" },
+        { "const": "mesh-nonplanar-top", "title": "Mesh Non-Planar Top (solid CAD body, curved top layers)" }
       ],
       "description": "Selects which non-planar toolpath generator produces the exported output."
     },
@@ -26,7 +27,7 @@
       "default": "",
       "x-solidcraft-section": "Geometry",
       "description": "Name of the closed body (e.g. Body1) whose outer surface the spiral wall follows. Read with model.mesh.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
     },
     "mesh_tolerance_mm": {
       "type": "number",
@@ -36,7 +37,7 @@
       "maximum": 2,
       "unit": "mm",
       "description": "Chord tolerance for reading the body (0 = automatic). SolidCraft accepts at most 16384 triangles; raise this value if it refuses a large or very curved body.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
     },
     "point_spacing_mm": {
       "type": "number",
@@ -46,7 +47,45 @@
       "maximum": 5,
       "unit": "mm",
       "description": "Target distance between path points along the wall.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase"] }
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+    },
+    "wall_count": {
+      "type": "integer",
+      "title": "Walls",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 6,
+      "description": "Perimeters per layer.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+    },
+    "top_layers": {
+      "type": "integer",
+      "title": "Top Layers",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 8,
+      "description": "Solid skin layers under the top surface. Printed non-planar where the surface is shallow enough for the print head.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+    },
+    "infill_percent": {
+      "type": "integer",
+      "title": "Infill",
+      "default": 15,
+      "minimum": 0,
+      "maximum": 100,
+      "unit": "%",
+      "description": "Sparse infill density inside the body.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+    },
+    "max_top_slope_deg": {
+      "type": "number",
+      "title": "Max. Non-Planar Slope",
+      "default": 30,
+      "minimum": 0,
+      "maximum": 60,
+      "unit": "deg",
+      "description": "Steepest top surface printed non-planar (0 = planar top). The head profile may lower it further; steeper areas get planar top layers.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
     },
     "machine_preset": {
       "type": "string",
@@ -317,7 +356,7 @@
       "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
+        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel", "mesh-nonplanar-top"]
       }
     }
   },
@@ -341,6 +380,10 @@
             "mesh_body": { "$ref": "#/$defs/mesh_body" },
             "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
             "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
+            "wall_count": { "$ref": "#/$defs/wall_count" },
+            "top_layers": { "$ref": "#/$defs/top_layers" },
+            "infill_percent": { "$ref": "#/$defs/infill_percent" },
+            "max_top_slope_deg": { "$ref": "#/$defs/max_top_slope_deg" },
             "machine_preset": { "$ref": "#/$defs/machine_preset" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
@@ -381,6 +424,10 @@
             "mesh_body": { "$ref": "#/$defs/mesh_body" },
             "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
             "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
+            "wall_count": { "$ref": "#/$defs/wall_count" },
+            "top_layers": { "$ref": "#/$defs/top_layers" },
+            "infill_percent": { "$ref": "#/$defs/infill_percent" },
+            "max_top_slope_deg": { "$ref": "#/$defs/max_top_slope_deg" },
             "machine_preset": { "$ref": "#/$defs/machine_preset" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
@@ -421,6 +468,10 @@
             "mesh_body": { "$ref": "#/$defs/mesh_body" },
             "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
             "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
+            "wall_count": { "$ref": "#/$defs/wall_count" },
+            "top_layers": { "$ref": "#/$defs/top_layers" },
+            "infill_percent": { "$ref": "#/$defs/infill_percent" },
+            "max_top_slope_deg": { "$ref": "#/$defs/max_top_slope_deg" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
             "use_saved_config": { "$ref": "#/$defs/use_saved_config" },
@@ -459,6 +510,10 @@
             "mesh_body": { "$ref": "#/$defs/mesh_body" },
             "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
             "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
+            "wall_count": { "$ref": "#/$defs/wall_count" },
+            "top_layers": { "$ref": "#/$defs/top_layers" },
+            "infill_percent": { "$ref": "#/$defs/infill_percent" },
+            "max_top_slope_deg": { "$ref": "#/$defs/max_top_slope_deg" },
             "material_preset": { "$ref": "#/$defs/material_preset" },
             "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
             "use_saved_config": { "$ref": "#/$defs/use_saved_config" },

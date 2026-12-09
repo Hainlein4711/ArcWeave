@@ -5,7 +5,7 @@ wit_bindgen::generate!({
 
 use arcweave_core::ProjectSpec;
 use arcweave_solidcraft_common::{
-    ExportFailure, MESH_VASE_ID, PluginParams, attach_body_mesh, build_spec_and_profiles,
+    ExportFailure, is_mesh_generator, PluginParams, attach_body_mesh, build_spec_and_profiles,
     export_bytes, mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
     parse_spec_from_notes_json,
 };
@@ -73,9 +73,9 @@ impl Guest for ArcWeaveExporterPlugin {
     }
 }
 
-/// For `mesh-vase`: reads the body's mesh via `model.mesh` and puts it into the spec.
+/// For mesh generators: reads the body's mesh via `model.mesh` and puts it into the spec.
 fn load_body_mesh(spec: &mut ProjectSpec, params: &PluginParams) -> Result<(), PluginError> {
-    if spec.generator_id != MESH_VASE_ID {
+    if !is_mesh_generator(&spec.generator_id) {
         return Ok(());
     }
     let body = mesh_body_name(params, Some(spec)).ok_or_else(|| {

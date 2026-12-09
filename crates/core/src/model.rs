@@ -433,6 +433,8 @@ pub enum SegmentRole {
     Bottom,
     Wall,
     NonPlanarWall,
+    Infill,
+    NonPlanarTop,
     FreeStrand,
     Bridge,
     Support,

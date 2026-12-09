@@ -154,7 +154,7 @@
         "retract": { "type": "boolean", "default": false },
         "role": {
           "type": "string",
-          "enum": ["bottom", "wall", "non_planar_wall", "free_strand", "bridge", "support", "skirt", "travel", "calib"]
+          "enum": ["bottom", "wall", "non_planar_wall", "infill", "non_planar_top", "free_strand", "bridge", "support", "skirt", "travel", "calib"]
         },
         "flags": {
           "type": "array",
