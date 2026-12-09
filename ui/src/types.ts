@@ -101,6 +101,13 @@ export interface ProjectSpec {
   geometry_inputs: Array<
     | { kind: "svg_path"; role: "outline" | "side_profile"; svg_path_d: string; scale_mm_per_unit?: number }
     | { kind: "polyline_3d"; role: string; closed: boolean; points_mm: Array<[number, number, number]> }
+    | {
+        kind: "mesh";
+        role: "body";
+        body?: string;
+        positions_mm: Array<[number, number, number]>;
+        triangles: Array<[number, number, number]>;
+      }
   > | null;
   machine_profile_id: string;
   plate_type: string | null;
@@ -186,4 +193,10 @@ export interface ToolpathIR {
     findings: DiagnosticFinding[];
     segment_metrics: SegmentMetric[];
   };
+}
+
+export interface ImportedMesh {
+  positions_mm: Array<[number, number, number]>;
+  triangles: Array<[number, number, number]>;
+  bounds_mm: { min: [number, number, number]; max: [number, number, number] };
 }

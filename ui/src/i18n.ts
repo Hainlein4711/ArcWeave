@@ -17,6 +17,14 @@ const MESSAGES = {
     materialLabel: "Primärmaterial (T0)",
     secondaryMaterialLabel: "Sekundärmaterial (T1)",
     paramsTitle: "Generator-Parameter",
+    meshTitle: "Körper (STL)",
+    meshHint: "Geschlossenen Körper als .stl hier ablegen oder auswählen",
+    tipMesh:
+      "Für die Mesh-Generatoren: Der Körper wird lokal gelesen, zentriert auf die Druckplatte gestellt und nicht hochgeladen.",
+    meshLoadedMsg: "Geladen",
+    meshTriangles: "Dreiecke",
+    meshFailedMsg: "STL-Import fehlgeschlagen",
+    meshMissingMsg: "Dieser Generator braucht einen Körper: oben eine .stl-Datei laden.",
     contourTitle: "Kontur / SVG-Umriss (Optional)",
     svgLabel: "SVG-Pfaddaten (XY in mm um Ursprung)",
     exportTitle: "Export",
@@ -90,6 +98,14 @@ const MESSAGES = {
     materialLabel: "Primary Material (T0)",
     secondaryMaterialLabel: "Secondary Material (T1)",
     paramsTitle: "Generator Parameters",
+    meshTitle: "Body (STL)",
+    meshHint: "Drop or choose a closed .stl body",
+    tipMesh:
+      "For the mesh generators: the body is read locally, centred on the build plate and never uploaded.",
+    meshLoadedMsg: "Loaded",
+    meshTriangles: "triangles",
+    meshFailedMsg: "STL import failed",
+    meshMissingMsg: "This generator needs a body: load an .stl file above.",
     contourTitle: "Contour / SVG Outline (Optional)",
     svgLabel: "SVG Path Data (XY mm around origin)",
     exportTitle: "Export",
@@ -182,6 +198,8 @@ const DE_GENERATORS: Record<string, string> = {
   "strand-wall": "Freistrang-Gitterwand (Gewebte Luftstränge)",
   "hybrid-vessel": "Hybrid-Gefäß (Geschlossener Sockel → Freistrang-Krone)",
   "strand-calib": "Freistrang-Kalibrierung (Brücken- & Tempo-Turm)",
+  "mesh-vase": "Mesh-Spiralvase (folgt einem CAD-Körper)",
+  "mesh-nonplanar-top": "Mesh mit non-planarer Deckfläche (voller CAD-Körper)",
 };
 
 const DE_GROUPS: Record<string, string> = {
@@ -194,6 +212,7 @@ const DE_GROUPS: Record<string, string> = {
   Quality: "Qualität",
   Bands: "Kalibrierbänder",
   "Free-Strand": "Freistrang-Gitter",
+  Shell: "Hülle & Füllung",
 };
 
 const DE_PARAM_LABELS: Record<string, string> = {
@@ -225,6 +244,11 @@ const DE_PARAM_LABELS: Record<string, string> = {
   row_height_mm: "Zeilenhöhe",
   fields_per_rev: "Gitterfelder pro Umdrehung",
   rounds: "Durchläufe pro Zeile",
+  wall_count: "Wände",
+  top_layers: "Deckschichten",
+  infill_percent: "Füllung",
+  max_top_slope_deg: "Max. Neigung non-planar",
+  point_spacing_mm: "Punktabstand",
 };
 
 const DE_ENUM_OPTIONS: Record<string, string> = {
@@ -271,6 +295,26 @@ export function translateEnumOption(lang: Lang, option: string): string {
 }
 
 const PARAM_DESCRIPTIONS: Record<string, { de: string; en: string }> = {
+  wall_count: {
+    de: "Anzahl der Außenwände pro Schicht.",
+    en: "Perimeters per layer.",
+  },
+  top_layers: {
+    de: "Volle Schichten unter der Oberseite. Wo die Oberfläche flach genug für den Druckkopf ist, folgen sie ihr non-planar.",
+    en: "Solid skin layers below the top surface; non-planar where the surface allows.",
+  },
+  infill_percent: {
+    de: "Dichte der Stützfüllung im Inneren (0 = hohl).",
+    en: "Sparse infill density in percent (0 = hollow).",
+  },
+  max_top_slope_deg: {
+    de: "Steilste Oberseite, die non-planar gedruckt wird (0 = planar). Die Kopfform kann den Wert weiter senken; steilere Bereiche bekommen planare Deckschichten.",
+    en: "Steepest top surface printed non-planar. The head shape may lower it further; steeper areas get planar top layers.",
+  },
+  point_spacing_mm: {
+    de: "Abstand der Bahnpunkte entlang non-planarer Bahnen. Kleinere Werte folgen der Oberfläche genauer, erzeugen aber mehr G-Code.",
+    en: "Sampling distance along non-planar paths. Smaller values follow the surface more closely but produce more G-code.",
+  },
   height_mm: {
     de: "Gesamthöhe des Bauteils in Z. Höhere Werte verlängern Druckzeit und Bauhöhe innerhalb des Bauraums.",
     en: "Total part height along Z. Increasing it raises build height and print duration within your build volume.",

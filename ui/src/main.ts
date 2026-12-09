@@ -7,6 +7,7 @@ import init, {
   export_stl_bytes,
   generate_ir_json,
   import_profile_json,
+  import_stl_mesh_json,
   list_generators_json,
   list_presets_json,
 } from "./wasm/arcweave_wasm.js";
@@ -26,6 +27,7 @@ import { RELATED_PROJECTS } from "./projects";
 import type {
   GeneratorEntry,
   HeatmapMode,
+  ImportedMesh,
   ImportedProfileResponse,
   MachineProfile,
   MaterialProfile,
@@ -67,6 +69,7 @@ interface StudioState {
   secondaryMaterialId: string;
   paramsByGenerator: Record<string, Record<string, number | boolean | string>>;
   svgOutline: string;
+  mesh: (ImportedMesh & { name: string }) | null;
   heatmapMode: HeatmapMode;
   playSpeed: PlaySpeedMode;
   lastIr: ToolpathIR | null;
@@ -168,6 +171,10 @@ async function bootstrap(): Promise<void> {
   const svgInput = $<HTMLTextAreaElement>("svg-outline-input");
   const dropzone = $<HTMLLabelElement>("profile-dropzone");
   const profileInput = $<HTMLInputElement>("profile-file-input");
+  const meshCard = $<HTMLElement>("mesh-card");
+  const meshInput = $<HTMLInputElement>("mesh-file-input");
+  const meshDropzone = $<HTMLLabelElement>("mesh-dropzone");
+  const meshStatus = $<HTMLDivElement>("mesh-status");
   const profileStatus = $<HTMLDivElement>("profile-status");
   const heatmapSelect = $<HTMLSelectElement>("heatmap-select");
   const legendRange = $<HTMLSpanElement>("legend-range");
@@ -204,6 +211,7 @@ async function bootstrap(): Promise<void> {
     secondaryMaterialId: "pla",
     paramsByGenerator: {},
     svgOutline: "",
+    mesh: null,
     heatmapMode: "flow",
     playSpeed: "normal",
     lastIr: null,
@@ -623,14 +631,26 @@ async function bootstrap(): Promise<void> {
     }
 
     const trimmedSvg = state.svgOutline.trim();
+    let geometryInputs: ProjectSpec["geometry_inputs"] = trimmedSvg
+      ? [{ kind: "svg_path", role: "outline", svg_path_d: trimmedSvg }]
+      : null;
+    if (isMeshGenerator(state.selectedGeneratorId) && state.mesh) {
+      geometryInputs = [
+        {
+          kind: "mesh",
+          role: "body",
+          body: state.mesh.name,
+          positions_mm: state.mesh.positions_mm,
+          triangles: state.mesh.triangles,
+        },
+      ];
+    }
     const spec: ProjectSpec = {
       schema_version: "1.0.0",
       project_name: `ArcWeave Studio (${state.selectedGeneratorId})`,
       generator_id: state.selectedGeneratorId,
       params: { ...state.paramsByGenerator[state.selectedGeneratorId] },
-      geometry_inputs: trimmedSvg
-        ? [{ kind: "svg_path", role: "outline", svg_path_d: trimmedSvg }]
-        : null,
+      geometry_inputs: geometryInputs,
       machine_profile_id: machine.id,
       plate_type: null,
       tool_assignments: toolAssignments,
@@ -650,8 +670,59 @@ async function bootstrap(): Promise<void> {
     };
   }
 
+  function isMeshGenerator(id: string): boolean {
+    return id.startsWith("mesh-");
+  }
+
+  function syncMeshVisibility(): void {
+    meshCard.hidden = !isMeshGenerator(state.selectedGeneratorId);
+  }
+
+  function showMeshStatus(): void {
+    if (!state.mesh) {
+      meshStatus.hidden = true;
+      return;
+    }
+    const { min, max } = state.mesh.bounds_mm;
+    const size = [0, 1, 2].map((i) => (max[i] - min[i]).toFixed(1)).join(" × ");
+    const locale = state.lang === "de" ? "de-DE" : "en-US";
+    meshStatus.hidden = false;
+    meshStatus.className = "finding finding-info";
+    meshStatus.textContent = `${t(state.lang, "meshLoadedMsg")} '${state.mesh.name}': ${size} mm, ${state.mesh.triangles.length.toLocaleString(locale)} ${t(state.lang, "meshTriangles")}`;
+  }
+
+  async function handleMeshImport(file: File): Promise<void> {
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const mesh = JSON.parse(import_stl_mesh_json(buf)) as ImportedMesh;
+      state.mesh = { ...mesh, name: file.name.replace(/\.stl$/i, "") };
+      showMeshStatus();
+      runGenerate(true);
+    } catch (err) {
+      meshStatus.hidden = false;
+      meshStatus.className = "finding finding-error";
+      meshStatus.textContent = `${t(state.lang, "meshFailedMsg")}: ${
+        err instanceof Error ? err.message : String(err)
+      }`;
+    }
+  }
+
   function runGenerate(refitCamera: boolean): void {
     stopPlayback();
+    if (isMeshGenerator(state.selectedGeneratorId) && !state.mesh) {
+      state.lastIr = null;
+      state.preflightStatus = "error";
+      updatePreflightBadge();
+      for (const btn of [exportGcodeBtn, export3mfBtn, exportStlBtn, exportGlbBtn]) {
+        btn.disabled = true;
+      }
+      findingsList.innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "finding finding-info";
+      div.textContent = t(state.lang, "meshMissingMsg");
+      findingsList.appendChild(div);
+      return;
+    }
     const { specJson, machineJson, materialsJson } = buildInputs();
     state.lastSpecJson = specJson;
     state.lastMachineJson = machineJson;
@@ -715,6 +786,7 @@ async function bootstrap(): Promise<void> {
     renderParamForm();
     renderRelatedProjects(relatedProjects, state.lang);
     renderFindings();
+    showMeshStatus();
     if (state.lastIr) {
       const s = state.lastIr.diagnostics.summary;
       const locale = state.lang === "de" ? "de-DE" : "en-US";
@@ -776,6 +848,7 @@ async function bootstrap(): Promise<void> {
 
   generatorSelect.addEventListener("change", () => {
     state.selectedGeneratorId = generatorSelect.value;
+    syncMeshVisibility();
     renderParamForm();
     runGenerate(true);
   });
@@ -799,6 +872,26 @@ async function bootstrap(): Promise<void> {
   svgInput.addEventListener("input", () => {
     state.svgOutline = svgInput.value;
     scheduleGenerate(false);
+  });
+
+  meshInput.addEventListener("change", () => {
+    const file = meshInput.files?.[0];
+    if (file) {
+      void handleMeshImport(file);
+    }
+  });
+  meshDropzone.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    meshDropzone.classList.add("drag-over");
+  });
+  meshDropzone.addEventListener("dragleave", () => meshDropzone.classList.remove("drag-over"));
+  meshDropzone.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    meshDropzone.classList.remove("drag-over");
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) {
+      void handleMeshImport(file);
+    }
   });
 
   profileInput.addEventListener("change", () => {
@@ -918,6 +1011,7 @@ async function bootstrap(): Promise<void> {
 
   populateSelectors();
   syncSecondaryVisibility();
+  syncMeshVisibility();
   renderParamForm();
   runGenerate(true);
 }

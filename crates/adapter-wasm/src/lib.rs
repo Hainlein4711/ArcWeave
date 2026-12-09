@@ -49,6 +49,20 @@ pub fn import_profile_json(bytes: &[u8]) -> Result<String, JsValue> {
     .map_err(js_err)
 }
 
+/// Reads a binary or ASCII STL into `{positions_mm, triangles, bounds_mm}` for a
+/// `GeometryInput::Mesh` of the mesh generators.
+#[wasm_bindgen]
+pub fn import_stl_mesh_json(bytes: &[u8]) -> Result<String, JsValue> {
+    let mesh = arcweave_core::mesh::TriMesh::from_stl(bytes).map_err(js_err)?;
+    let (lo, hi) = mesh.bounds();
+    serde_json::to_string(&json!({
+        "positions_mm": mesh.positions,
+        "triangles": mesh.triangles,
+        "bounds_mm": { "min": lo, "max": hi },
+    }))
+    .map_err(js_err)
+}
+
 #[wasm_bindgen]
 pub fn generate_ir_json(
     spec_json: &str,

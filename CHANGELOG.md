@@ -10,6 +10,7 @@ All notable changes to **ArcWeave** are documented in this file.
 - `arcweave-core`: `mesh` (planar sections of triangle meshes) and `geom2d` (Boolean operations, insets, hatching, iso-contours) modules. New dependency `i_overlay` (MIT OR Apache-2.0).
 - `arcweave-core`: `NOZZLE_FLANK_SLOPE` preflight warning when extrusion segments are steeper than the nozzle flank allows (`90° − cone_half_angle_deg`, or the lowest `LayeredPolygon` slice along the travel direction). Reported once with count and worst slope; disabled together with `safety.collision_check`.
 - `arcweave-core`: `HEAD_COLLISION` now also samples travel moves every 2 mm, so a travel that sweeps across printed material is caught even when both end points are clear.
+- ArcWeave Studio: STL import (binary and ASCII) for the mesh generators, with German labels for their fields. New WASM binding `import_stl_mesh_json` and `TriMesh::from_stl` in `arcweave-core`.
 - CI: SolidCraft plugin check/test now runs as a matrix against SolidCraft 0.58.0 and 0.59.0.
 
 ### Changed

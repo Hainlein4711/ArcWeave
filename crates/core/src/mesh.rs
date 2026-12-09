@@ -66,6 +66,37 @@ impl TriMesh {
         Ok(mesh)
     }
 
+    /// Reads a binary or ASCII STL file. Corners closer than 1 µm are merged, degenerate
+    /// triangles dropped, and the result must be a closed, consistently wound solid.
+    pub fn from_stl(bytes: &[u8]) -> Result<Self, CoreError> {
+        let soup = if is_binary_stl(bytes) { binary_stl(bytes)? } else { ascii_stl(bytes)? };
+        if soup.is_empty() {
+            return Err(CoreError::InvalidSpec("STL file has no triangles".into()));
+        }
+        let mut index: HashMap<[i64; 3], u32> = HashMap::with_capacity(soup.len() * 2);
+        let mut positions = Vec::new();
+        let mut triangles = Vec::with_capacity(soup.len());
+        for tri in &soup {
+            let mut ids = [0u32; 3];
+            for (k, p) in tri.iter().enumerate() {
+                if p.iter().any(|v| !v.is_finite()) {
+                    return Err(CoreError::InvalidSpec("STL has non-finite coordinates".into()));
+                }
+                let key = p.map(|v| (v * 1000.0).round() as i64);
+                ids[k] = *index.entry(key).or_insert_with(|| {
+                    positions.push(p.map(|v| v as f64));
+                    (positions.len() - 1) as u32
+                });
+            }
+            if ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] {
+                triangles.push(ids);
+            }
+        }
+        let mesh = TriMesh { positions, triangles };
+        mesh.validate()?;
+        Ok(mesh)
+    }
+
     /// Checks indices, finiteness and that every edge is shared by exactly two triangles.
     pub fn validate(&self) -> Result<(), CoreError> {
         let n = self.positions.len() as u32;
@@ -228,9 +259,122 @@ fn dedup_closed(pts: &mut Vec<[f64; 3]>, eps: f64) {
     }
 }
 
+fn is_binary_stl(bytes: &[u8]) -> bool {
+    // ASCII files start with "solid", but some binary exporters write that into the header
+    // too; the exact size of a binary file settles it.
+    if bytes.len() < 84 {
+        return false;
+    }
+    let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
+    bytes.len() == 84 + 50 * n || !bytes.trim_ascii_start().starts_with(b"solid")
+}
+
+fn binary_stl(bytes: &[u8]) -> Result<Vec<[[f32; 3]; 3]>, CoreError> {
+    let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
+    if bytes.len() < 84 + 50 * n {
+        return Err(CoreError::InvalidSpec(format!(
+            "binary STL is truncated ({} triangles announced)",
+            n
+        )));
+    }
+    let f = |o: usize| f32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]);
+    Ok((0..n)
+        .map(|i| {
+            let o = 84 + 50 * i + 12;
+            [0, 1, 2].map(|v| [0, 1, 2].map(|c| f(o + 12 * v + 4 * c)))
+        })
+        .collect())
+}
+
+fn ascii_stl(bytes: &[u8]) -> Result<Vec<[[f32; 3]; 3]>, CoreError> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| CoreError::InvalidSpec("STL is neither binary nor ASCII".into()))?;
+    let mut out = Vec::new();
+    let mut tri: Vec<[f32; 3]> = Vec::with_capacity(3);
+    for line in text.lines() {
+        let mut it = line.split_whitespace();
+        match it.next() {
+            Some("vertex") => {
+                let v: Vec<f32> = it.take(3).filter_map(|t| t.parse().ok()).collect();
+                if v.len() != 3 {
+                    return Err(CoreError::InvalidSpec(format!("invalid STL vertex line: {line}")));
+                }
+                tri.push([v[0], v[1], v[2]]);
+            }
+            Some("endfacet") => {
+                if tri.len() != 3 {
+                    return Err(CoreError::InvalidSpec("STL facet without three vertices".into()));
+                }
+                out.push([tri[0], tri[1], tri[2]]);
+                tri.clear();
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stl_ascii(m: &TriMesh) -> String {
+        let mut s = String::from("solid t\n");
+        for t in &m.triangles {
+            s.push_str("  facet normal 0 0 0\n    outer loop\n");
+            for &i in t {
+                let p = m.positions[i as usize];
+                s.push_str(&format!("      vertex {} {} {}\n", p[0], p[1], p[2]));
+            }
+            s.push_str("    endloop\n  endfacet\n");
+        }
+        s.push_str("endsolid t\n");
+        s
+    }
+
+    fn stl_binary(m: &TriMesh, header: &[u8]) -> Vec<u8> {
+        let mut b = vec![0u8; 80];
+        b[..header.len()].copy_from_slice(header);
+        b.extend_from_slice(&(m.triangles.len() as u32).to_le_bytes());
+        for t in &m.triangles {
+            b.extend_from_slice(&[0u8; 12]);
+            for &i in t {
+                for c in m.positions[i as usize] {
+                    b.extend_from_slice(&(c as f32).to_le_bytes());
+                }
+            }
+            b.extend_from_slice(&[0u8; 2]);
+        }
+        b
+    }
+
+    #[test]
+    fn stl_ascii_and_binary_weld_to_a_closed_mesh() {
+        let c = cube(20.0);
+        for bytes in [
+            stl_ascii(&c).into_bytes(),
+            stl_binary(&c, b"binary"),
+            // Some exporters start binary headers with "solid".
+            stl_binary(&c, b"solid exported by X"),
+        ] {
+            let m = TriMesh::from_stl(&bytes).unwrap();
+            assert_eq!(m.positions.len(), c.positions.len());
+            assert_eq!(m.triangles.len(), c.triangles.len());
+            assert_eq!(m.bounds(), c.bounds());
+        }
+    }
+
+    #[test]
+    fn stl_with_a_missing_face_is_rejected() {
+        let mut c = cube(10.0);
+        c.triangles.pop();
+        let err = TriMesh::from_stl(&stl_binary(&c, b"")).unwrap_err();
+        assert!(err.to_string().contains("not closed"), "{err}");
+        assert!(TriMesh::from_stl(b"solid x\nendsolid x\n").is_err());
+        let mut b = stl_binary(&cube(10.0), b"");
+        b.truncate(200);
+        assert!(TriMesh::from_stl(&b).is_err());
+    }
 
     fn cube(size: f64) -> TriMesh {
         let s = size;

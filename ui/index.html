@@ -72,6 +72,15 @@
           <div id="params-container"></div>
         </section>
 
+        <section class="card" id="mesh-card" hidden>
+          <h2 class="card-title" data-i18n="meshTitle">Body (STL)</h2>
+          <label id="mesh-dropzone" class="dropzone" data-tooltip-i18n="tipMesh">
+            <input id="mesh-file-input" type="file" accept=".stl" />
+            <span data-i18n="meshHint">Drop or choose a closed .stl body</span>
+          </label>
+          <div id="mesh-status" class="finding finding-info" hidden></div>
+        </section>
+
         <section class="card">
           <h2 class="card-title" data-i18n="contourTitle">Contour / SVG Outline (Optional)</h2>
           <div class="field" data-tooltip-i18n="tipSvgOutline">
