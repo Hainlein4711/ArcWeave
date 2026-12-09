@@ -14,6 +14,12 @@ pub struct HeightField {
 
 const BLOCK: i32 = 8;
 
+/// Material at most this far above the nozzle tip is skipped. The envelope never reaches below
+/// the tip, so such material can lower the clearance by at most this amount, well inside the
+/// -0.05 mm collision threshold. Skipping it keeps solid layers (material at tip height
+/// everywhere) from forcing a full scan of the head footprint on every segment.
+const IGNORE_ABOVE_TIP_MM: f64 = 0.02;
+
 fn block_of(k: (i32, i32)) -> (i32, i32) {
     (k.0.div_euclid(BLOCK), k.1.div_euclid(BLOCK))
 }
@@ -94,9 +100,10 @@ impl HeightField {
         let (b0, b1) = (block_of((x0, y0)), block_of((x1, y1)));
         for bx in b0.0..=b1.0 {
             for by in b0.1..=b1.1 {
-                // A block whose highest material is below the nozzle holds no candidate cell.
+                // A block whose highest material is not above the nozzle tip holds no candidate
+                // cell: the envelope never reaches below the tip (see `IGNORE_ABOVE_TIP_MM`).
                 match self.blocks.get(&(bx, by)) {
-                    Some(&bz) if bz > z - 1e-4 => {}
+                    Some(&bz) if bz > z + IGNORE_ABOVE_TIP_MM => {}
                     _ => continue,
                 }
                 for ix in (bx * BLOCK).max(x0)..=((bx + 1) * BLOCK - 1).min(x1) {
@@ -116,7 +123,7 @@ impl HeightField {
         let Some(&mat_z) = self.cells.get(&(ix, iy)) else {
             return f64::INFINITY;
         };
-        if mat_z <= z - 1e-4 {
+        if mat_z <= z + IGNORE_ABOVE_TIP_MM {
             return f64::INFINITY;
         }
         let cell_x = (ix as f64 + 0.5) * self.cell_size_mm;

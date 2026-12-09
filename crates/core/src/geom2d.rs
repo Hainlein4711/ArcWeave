@@ -126,27 +126,50 @@ pub fn hatch(r: &Region, spacing: f64, angle_rad: f64, phase: f64) -> Vec<Path> 
     let tmax = corners.iter().map(|p| proj(p, dx, dy)).fold(f64::NEG_INFINITY, f64::max) + 1.0;
     let k0 = ((cmin - phase) / spacing).ceil() as i64;
     let k1 = ((cmax - phase) / spacing).floor() as i64;
-    let mut out = Vec::new();
-    for (i, k) in (k0..=k1).enumerate() {
-        let c = phase + k as f64 * spacing;
-        let a = [nx * c + dx * tmin, ny * c + dy * tmin];
-        let b = [nx * c + dx * tmax, ny * c + dy * tmax];
-        let line = if i % 2 == 0 { vec![a, b] } else { vec![b, a] };
-        let mut pieces = clip_paths(std::slice::from_ref(&line), r);
-        // Keep the sweep direction of the line for every piece, ordered along it.
-        let dir = [line[1][0] - line[0][0], line[1][1] - line[0][1]];
-        for p in &mut pieces {
-            let along = (p[p.len() - 1][0] - p[0][0]) * dir[0] + (p[p.len() - 1][1] - p[0][1]) * dir[1];
-            if along < 0.0 {
+    if k1 < k0 {
+        return Vec::new();
+    }
+    let lines: Vec<Path> = (k0..=k1)
+        .map(|k| {
+            let c = phase + k as f64 * spacing;
+            vec![[nx * c + dx * tmin, ny * c + dy * tmin], [nx * c + dx * tmax, ny * c + dy * tmax]]
+        })
+        .collect();
+    // One clip call for all lines; pieces are sorted back by line and position along it.
+    let mut keyed: Vec<(i64, f64, Path)> = clip_paths(&lines, r)
+        .into_iter()
+        .map(|mut p| {
+            let first = p[0];
+            let last = p[p.len() - 1];
+            if (last[0] - first[0]) * dx + (last[1] - first[1]) * dy < 0.0 {
                 p.reverse();
             }
+            let mid = [(first[0] + last[0]) * 0.5, (first[1] + last[1]) * 0.5];
+            let k = ((proj(&mid, nx, ny) - phase) / spacing).round() as i64;
+            let t = proj(&p[0], dx, dy);
+            (k, t, p)
+        })
+        .collect();
+    keyed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    // Zig-zag: every other line runs backwards.
+    let mut out = Vec::with_capacity(keyed.len());
+    let mut i = 0;
+    while i < keyed.len() {
+        let k = keyed[i].0;
+        let mut j = i;
+        while j < keyed.len() && keyed[j].0 == k {
+            j += 1;
         }
-        pieces.sort_by(|p, q| {
-            let tp = p[0][0] * dir[0] + p[0][1] * dir[1];
-            let tq = q[0][0] * dir[0] + q[0][1] * dir[1];
-            tp.total_cmp(&tq)
-        });
-        out.extend(pieces);
+        let group: Vec<Path> = keyed[i..j].iter().map(|e| e.2.clone()).collect();
+        if (k - k0).rem_euclid(2) == 1 {
+            out.extend(group.into_iter().rev().map(|mut p| {
+                p.reverse();
+                p
+            }));
+        } else {
+            out.extend(group);
+        }
+        i = j;
     }
     out
 }
@@ -182,6 +205,41 @@ enum EdgeId {
 /// Closed contours of `{field > 0}` (marching squares, linear interpolation), as a region.
 /// Outside the grid the field counts as negative, so every contour closes.
 pub fn iso_region(f: &GridField) -> Region {
+    // Only the nodes around positive values matter.
+    let (mut i0, mut i1, mut j0, mut j1) = (usize::MAX, 0usize, usize::MAX, 0usize);
+    for j in 0..f.ny {
+        for i in 0..f.nx {
+            let v = f.values[j * f.nx + i];
+            if v.is_finite() && v > 0.0 {
+                i0 = i0.min(i);
+                i1 = i1.max(i);
+                j0 = j0.min(j);
+                j1 = j1.max(j);
+            }
+        }
+    }
+    if i0 == usize::MAX {
+        return Vec::new();
+    }
+    let (i0, j0) = (i0.saturating_sub(1), j0.saturating_sub(1));
+    let (i1, j1) = ((i1 + 1).min(f.nx - 1), (j1 + 1).min(f.ny - 1));
+    let (cnx, cny) = (i1 - i0 + 1, j1 - j0 + 1);
+    let mut crop = Vec::with_capacity(cnx * cny);
+    for j in j0..=j1 {
+        crop.extend_from_slice(&f.values[j * f.nx + i0..=j * f.nx + i1]);
+    }
+    let cf = GridField {
+        x0: f.x0 + i0 as f64 * f.cell,
+        y0: f.y0 + j0 as f64 * f.cell,
+        cell: f.cell,
+        nx: cnx,
+        ny: cny,
+        values: &crop,
+    };
+    iso_region_full(&cf)
+}
+
+fn iso_region_full(f: &GridField) -> Region {
     let mut next: HashMap<EdgeId, (EdgeId, Pt)> = HashMap::new();
     let pos = |i: i64, j: i64| [f.x0 + i as f64 * f.cell, f.y0 + j as f64 * f.cell];
     let cross = |a: Pt, b: Pt, va: f64, vb: f64| {
