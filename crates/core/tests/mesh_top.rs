@@ -228,7 +228,7 @@ fn overhang_underside_gets_solid_layers() {
     let ir = run(&spec(table(5.0, 10.0, 20.0, 14.0), &[("infill_percent", json!(0)), ("max_top_slope_deg", json!(0))]));
     assert!(errors(&ir).is_empty(), "{:?}", errors(&ir));
     let mut cur = [0.0; 3];
-    let mut len_at = |z0: f64, z1: f64, cur: &mut [f64; 3]| {
+    let len_at = |z0: f64, z1: f64, cur: &mut [f64; 3]| {
         let mut l = 0.0;
         for s in &ir.segments {
             if s.kind == SegmentKind::Extrude && s.role == SegmentRole::Infill && s.end_mm[2] > z0 && s.end_mm[2] < z1 {
