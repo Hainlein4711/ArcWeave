@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use crate::collision::HeightField;
+use crate::collision::{HeightField, flank_slope_limit_deg};
 use crate::error::CoreError;
 use crate::generators::find_generator;
 use crate::model::{
@@ -31,7 +31,18 @@ pub fn run_pipeline(
     let generator = find_generator(&spec.generator_id)
         .ok_or_else(|| CoreError::UnknownGenerator(spec.generator_id.clone()))?;
 
-    let mut ir = generator.generate(spec, machine, materials)?;
+    let ir = generator.generate(spec, machine, materials)?;
+    process_ir(ir, spec, machine, materials)
+}
+
+/// Applies flow/speed limits, layer-time slowdown, collision and preflight checks to a
+/// generated toolpath. Split from [`run_pipeline`] so checks can be tested on hand-built paths.
+pub(crate) fn process_ir(
+    mut ir: ToolpathIR,
+    spec: &ProjectSpec,
+    machine: &MachineProfile,
+    materials: &[MaterialProfile],
+) -> Result<ToolpathIR, CoreError> {
 
     if ir.segments.len() > spec.safety.max_segments_limit {
         return Err(CoreError::ValidationFailed(format!(
@@ -185,6 +196,11 @@ pub fn run_pipeline(
     let mut max_long_span_mm = 0.0_f64;
     let mut long_span_limit_mm = 0.0_f64;
     let mut first_long_span_idx: Option<usize> = None;
+    let mut steep_slope_count = 0usize;
+    let mut worst_slope_excess_deg = f64::NEG_INFINITY;
+    let mut worst_slope_deg = 0.0_f64;
+    let mut worst_slope_limit_deg = 0.0_f64;
+    let mut first_steep_slope_idx: Option<usize> = None;
 
     let mut cur_pos = [0.0_f64; 3];
 
@@ -264,15 +280,37 @@ pub fn run_pipeline(
             && spec.safety.collision_check
             && (seg.kind == SegmentKind::Extrude || (idx > 0 && seg.kind == SegmentKind::Travel))
         {
+            // Check the end point plus interior points of long travel moves, so a travel that
+            // sweeps across printed material is caught even when both ends are clear. Extrusions
+            // follow the material they lay down; sampling them only adds 1 mm grid noise.
+            let mut worst_point = seg.end_mm;
             collision_margin =
                 heightfield.evaluate_head_clearance(seg.end_mm[0], seg.end_mm[1], seg.end_mm[2], &ext.head_envelope);
+            let interior = if seg.kind == SegmentKind::Travel && dist > COLLISION_SAMPLE_STEP_MM {
+                (dist / COLLISION_SAMPLE_STEP_MM).ceil() as usize - 1
+            } else {
+                0
+            };
+            for k in 1..=interior {
+                let t = k as f64 / (interior + 1) as f64;
+                let p = [
+                    cur_pos[0] + (seg.end_mm[0] - cur_pos[0]) * t,
+                    cur_pos[1] + (seg.end_mm[1] - cur_pos[1]) * t,
+                    cur_pos[2] + (seg.end_mm[2] - cur_pos[2]) * t,
+                ];
+                let c = heightfield.evaluate_head_clearance(p[0], p[1], p[2], &ext.head_envelope);
+                if c < collision_margin {
+                    collision_margin = c;
+                    worst_point = p;
+                }
+            }
             if collision_margin < -0.05 {
                 findings.push(DiagnosticFinding {
                     severity: Severity::Error,
                     code: "HEAD_COLLISION".to_string(),
                     message: format!(
                         "head envelope collision at segment {idx} ({:.2}, {:.2}, {:.2}): clearance {collision_margin:.2} mm",
-                        seg.end_mm[0], seg.end_mm[1], seg.end_mm[2]
+                        worst_point[0], worst_point[1], worst_point[2]
                     ),
                     segment_index: Some(idx),
                 });
@@ -312,9 +350,37 @@ pub fn run_pipeline(
                 }
             }
             if dist > 1e-6 {
-                let dz = (seg.end_mm[2] - cur_pos[2]).abs();
+                let dz_signed = seg.end_mm[2] - cur_pos[2];
+                let dz = dz_signed.abs();
                 let dxy = ((seg.end_mm[0] - cur_pos[0]).powi(2) + (seg.end_mm[1] - cur_pos[1]).powi(2)).sqrt();
                 overhang_deg = dz.atan2(dxy).to_degrees();
+
+                // Nozzle flank vs. strand slope: probe towards the material that rises above the
+                // tip (behind for descending strands, ahead for ascending ones).
+                if spec.safety.collision_check
+                    && dz > 1e-6
+                    && dxy > 1e-6
+                    && let Some((ext, _, _)) = lookup_tool(seg.tool_id)
+                {
+                    let sign = if dz_signed < 0.0 { -1.0 } else { 1.0 };
+                    let probe = [
+                        sign * (seg.end_mm[0] - cur_pos[0]),
+                        sign * (seg.end_mm[1] - cur_pos[1]),
+                    ];
+                    if let Some(limit) = flank_slope_limit_deg(&ext.head_envelope, probe)
+                        && overhang_deg > limit + FLANK_SLOPE_TOLERANCE_DEG
+                    {
+                        steep_slope_count += 1;
+                        if overhang_deg - limit > worst_slope_excess_deg {
+                            worst_slope_excess_deg = overhang_deg - limit;
+                            worst_slope_deg = overhang_deg;
+                            worst_slope_limit_deg = limit;
+                        }
+                        if first_steep_slope_idx.is_none() {
+                            first_steep_slope_idx = Some(idx);
+                        }
+                    }
+                }
             }
         }
 
@@ -353,6 +419,17 @@ pub fn run_pipeline(
         });
     }
 
+    if steep_slope_count > 0 {
+        findings.push(DiagnosticFinding {
+            severity: Severity::Warning,
+            code: "NOZZLE_FLANK_SLOPE".to_string(),
+            message: format!(
+                "{steep_slope_count} extrusion segment(s) are steeper than the nozzle flank allows (max {worst_slope_deg:.1} deg vs. limit {worst_slope_limit_deg:.1} deg) — the nozzle may drag through freshly printed material; reduce wave amplitude/slope or check the head envelope"
+            ),
+            segment_index: first_steep_slope_idx,
+        });
+    }
+
     if min_b[0].is_infinite() {
         min_b = [0.0; 3];
         max_b = [0.0; 3];
@@ -380,6 +457,14 @@ pub fn run_pipeline(
 
     Ok(ir)
 }
+
+/// Spacing (mm) of interior collision samples along long travel moves (twice the 1 mm heightfield
+/// cell). The envelope is far wider than this step, so an obstacle cannot pass between samples.
+const COLLISION_SAMPLE_STEP_MM: f64 = 2.0;
+
+/// Slope (degrees) a strand may exceed the nozzle flank limit before `NOZZLE_FLANK_SLOPE` is
+/// reported. Absorbs chord/discretisation noise of the generators.
+const FLANK_SLOPE_TOLERANCE_DEG: f64 = 1.0;
 
 /// Stadium cross-section area (rectangular core + semicircular ends) in mm^2.
 pub fn cross_section_area_mm2(width_mm: f64, height_mm: f64) -> f64 {

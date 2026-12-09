@@ -375,4 +375,139 @@ mod tests {
             .collect();
         assert_eq!(wide_warnings.len(), 1, "expected 1 summarized span warning, got {:?}", wide_warnings);
     }
+
+    #[test]
+    fn flank_slope_limit_follows_head_envelope() {
+        use crate::collision::flank_slope_limit_deg;
+
+        let cone = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.0,
+            cone_half_angle_deg: 60.0,
+            carriage_radius_mm: 18.0,
+            carriage_clearance_z_mm: 12.0,
+        };
+        let limit = flank_slope_limit_deg(&cone, [1.0, 0.0]).unwrap();
+        assert!((limit - 30.0).abs() < 1e-9);
+
+        // Asymmetric nozzle block: 1 mm high, reaches 2 mm towards +X and 4 mm towards -X.
+        let poly = HeadEnvelope::LayeredPolygon {
+            slices: vec![
+                PolygonSlice {
+                    z_above_tip_mm: 8.0,
+                    polygon_xy_mm: vec![[-30.0, -30.0], [30.0, -30.0], [30.0, 30.0], [-30.0, 30.0]],
+                },
+                PolygonSlice {
+                    z_above_tip_mm: 1.0,
+                    polygon_xy_mm: vec![[-4.0, -2.0], [2.0, -2.0], [2.0, 2.0], [-4.0, 2.0]],
+                },
+            ],
+        };
+        let plus_x = flank_slope_limit_deg(&poly, [1.0, 0.0]).unwrap();
+        let minus_x = flank_slope_limit_deg(&poly, [-3.0, 0.0]).unwrap();
+        assert!((plus_x - 0.5_f64.atan().to_degrees()).abs() < 1.0, "got {plus_x}");
+        assert!((minus_x - 0.25_f64.atan().to_degrees()).abs() < 1.0, "got {minus_x}");
+        assert!(flank_slope_limit_deg(&poly, [0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn steep_strands_against_blunt_nozzle_raise_one_summarized_warning() {
+        let spec = sample_vase_spec();
+        let material = find_material_preset("pla").unwrap();
+
+        // Default 45 deg cone: the sample vase stays well below the 45 deg flank limit.
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&material)).unwrap();
+        assert!(
+            !ir.diagnostics.findings.iter().any(|f| f.code == "NOZZLE_FLANK_SLOPE"),
+            "unexpected flank warning: {:?}",
+            ir.diagnostics.findings
+        );
+
+        // Very blunt nozzle (85 deg half angle => 5 deg flank limit): the wave slopes exceed it.
+        let mut blunt = machine.clone();
+        blunt.extruders[0].head_envelope = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.0,
+            cone_half_angle_deg: 85.0,
+            carriage_radius_mm: 1.5,
+            carriage_clearance_z_mm: 0.1,
+        };
+        let ir = run_pipeline(&spec, &blunt, std::slice::from_ref(&material)).unwrap();
+        let flank: Vec<_> = ir
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "NOZZLE_FLANK_SLOPE")
+            .collect();
+        assert_eq!(flank.len(), 1, "expected one summarized flank warning, got {:?}", flank);
+        assert_eq!(flank[0].severity, Severity::Warning);
+        assert!(flank[0].segment_index.is_some());
+
+        // Disabling the collision check also disables the flank check.
+        let mut unchecked = spec.clone();
+        unchecked.safety.collision_check = false;
+        let ir = run_pipeline(&unchecked, &blunt, &[material]).unwrap();
+        assert!(!ir.diagnostics.findings.iter().any(|f| f.code == "NOZZLE_FLANK_SLOPE"));
+    }
+
+    #[test]
+    fn travel_sweeping_through_printed_wall_is_caught_between_clear_endpoints() {
+        use crate::generators::nonplanar_vase::empty_ir;
+        use crate::model::Segment;
+        use crate::pipeline::process_ir;
+
+        let seg = |kind: SegmentKind, end: [f64; 3]| Segment {
+            kind,
+            tool_id: 0,
+            end_mm: end,
+            width_mm: (kind == SegmentKind::Extrude).then_some(0.45),
+            height_mm: (kind == SegmentKind::Extrude).then_some(0.2),
+            speed_mm_s: 40.0,
+            dwell_s: None,
+            fan_part_pct: None,
+            fan_aux_pct: None,
+            nozzle_temp_c: None,
+            retract: false,
+            role: if kind == SegmentKind::Extrude { SegmentRole::Wall } else { SegmentRole::Travel },
+            flags: Vec::new(),
+        };
+        let spec = sample_vase_spec();
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        let material = find_material_preset("pla").unwrap();
+        let build = |sweep_z: f64| {
+            empty_ir(
+                0,
+                0.4,
+                1.75,
+                "pla",
+                vec![
+                    seg(SegmentKind::Travel, [90.0, 100.0, 10.0]),
+                    // 20 mm wall at Z = 10 along X
+                    seg(SegmentKind::Extrude, [110.0, 100.0, 10.0]),
+                    seg(SegmentKind::Travel, [100.0, 70.0, 25.0]),
+                    seg(SegmentKind::Travel, [100.0, 70.0, sweep_z]),
+                    // Both ends are 30 mm from the wall (outside the 18 mm carriage radius),
+                    // but the middle of the move crosses it.
+                    seg(SegmentKind::Travel, [100.0, 130.0, sweep_z]),
+                ],
+            )
+        };
+
+        let low = process_ir(build(1.0), &spec, &machine, std::slice::from_ref(&material)).unwrap();
+        let hits: Vec<_> = low
+            .diagnostics
+            .findings
+            .iter()
+            .filter(|f| f.code == "HEAD_COLLISION")
+            .collect();
+        assert_eq!(hits.len(), 1, "expected one collision on the sweeping travel, got {:?}", hits);
+        assert_eq!(hits[0].segment_index, Some(4));
+        assert!(low.diagnostics.segment_metrics[4].collision_margin_mm < 0.0);
+
+        let high = process_ir(build(25.0), &spec, &machine, &[material]).unwrap();
+        assert!(
+            !high.diagnostics.findings.iter().any(|f| f.code == "HEAD_COLLISION"),
+            "unexpected collision: {:?}",
+            high.diagnostics.findings
+        );
+    }
 }

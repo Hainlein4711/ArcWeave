@@ -48,13 +48,22 @@ jobs:
         run: cargo run -p arcweave-xtask -- build-solidcraft
 
   solidcraft-plugin-tests:
-    name: SolidCraft plugin check & test
+    name: SolidCraft ${{ matrix.solidcraft.version }} plugin check & test
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pinned SolidCraft hosts used for `solidcraft-cli plugin check/test`.
+        # To add a version: append an entry with the version and the SHA256 of
+        # solidcraft-linux-x86_64.AppImage. Drop the oldest once it is no longer supported.
+        solidcraft:
+          - version: "0.58.0"
+            sha256: "609066eea02d44907c383cb5199e246ef9a0d93b695fa5640c351df657ae084a"
+          - version: "0.59.0"
+            sha256: "0d826a8bc928c9df72f464a63e9939af43078f755aff08ba22a3beffe9c7dadb"
     env:
-      # Pinned SolidCraft host used for `solidcraft-cli plugin check/test`.
-      # To upgrade: bump the version and update the SHA256 of solidcraft-linux-x86_64.AppImage.
-      SOLIDCRAFT_VERSION: "0.58.0"
-      SOLIDCRAFT_APPIMAGE_SHA256: "609066eea02d44907c383cb5199e246ef9a0d93b695fa5640c351df657ae084a"
+      SOLIDCRAFT_VERSION: ${{ matrix.solidcraft.version }}
+      SOLIDCRAFT_APPIMAGE_SHA256: ${{ matrix.solidcraft.sha256 }}
     steps:
       - uses: actions/checkout@v4
 
