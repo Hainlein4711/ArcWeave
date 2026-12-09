@@ -7,6 +7,15 @@ use crate::model::HeadEnvelope;
 pub struct HeightField {
     cell_size_mm: f64,
     cells: HashMap<(i32, i32), f64>,
+    /// Highest Z per block of `BLOCK` x `BLOCK` cells, so clearance queries can skip whole
+    /// blocks that lie entirely below the nozzle.
+    blocks: HashMap<(i32, i32), f64>,
+}
+
+const BLOCK: i32 = 8;
+
+fn block_of(k: (i32, i32)) -> (i32, i32) {
+    (k.0.div_euclid(BLOCK), k.1.div_euclid(BLOCK))
 }
 
 impl HeightField {
@@ -14,6 +23,7 @@ impl HeightField {
         Self {
             cell_size_mm: cell_size_mm.max(0.25),
             cells: HashMap::new(),
+            blocks: HashMap::new(),
         }
     }
 
@@ -44,6 +54,10 @@ impl HeightField {
                     let entry = self.cells.entry(k).or_insert(f64::NEG_INFINITY);
                     if z > *entry {
                         *entry = z;
+                        let b = self.blocks.entry(block_of(k)).or_insert(f64::NEG_INFINITY);
+                        if z > *b {
+                            *b = z;
+                        }
                     }
                 }
             }
@@ -75,42 +89,58 @@ impl HeightField {
         let (cx, cy) = self.key(x, y);
         let mut min_clearance = f64::INFINITY;
 
-        for ix in (cx - search_cells)..=(cx + search_cells) {
-            for iy in (cy - search_cells)..=(cy + search_cells) {
-                let Some(&mat_z) = self.cells.get(&(ix, iy)) else {
-                    continue;
-                };
-                if mat_z <= z - 1e-4 {
-                    continue;
+        let (x0, x1) = (cx - search_cells, cx + search_cells);
+        let (y0, y1) = (cy - search_cells, cy + search_cells);
+        let (b0, b1) = (block_of((x0, y0)), block_of((x1, y1)));
+        for bx in b0.0..=b1.0 {
+            for by in b0.1..=b1.1 {
+                // A block whose highest material is below the nozzle holds no candidate cell.
+                match self.blocks.get(&(bx, by)) {
+                    Some(&bz) if bz > z - 1e-4 => {}
+                    _ => continue,
                 }
-                let cell_x = (ix as f64 + 0.5) * self.cell_size_mm;
-                let cell_y = (iy as f64 + 0.5) * self.cell_size_mm;
-                let rel_x = cell_x - x;
-                let rel_y = cell_y - y;
-                let dist_xy = (rel_x * rel_x + rel_y * rel_y).sqrt();
-
-                // Ignore the immediate active nozzle zone + grid quantization radius.
-                let tip_guard = match envelope {
-                    HeadEnvelope::ConeCylinder {
-                        nozzle_tip_radius_mm,
-                        ..
-                    } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
-                    HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 1.5,
-                };
-                if dist_xy <= tip_guard {
-                    continue;
-                }
-
-                if let Some(envelope_z) = envelope_bottom_z(rel_x, rel_y, dist_xy, envelope) {
-                    let clearance = (z + envelope_z) - mat_z;
-                    if clearance < min_clearance {
-                        min_clearance = clearance;
+                for ix in (bx * BLOCK).max(x0)..=((bx + 1) * BLOCK - 1).min(x1) {
+                    for iy in (by * BLOCK).max(y0)..=((by + 1) * BLOCK - 1).min(y1) {
+                        min_clearance =
+                            min_clearance.min(self.cell_clearance(ix, iy, x, y, z, envelope));
                     }
                 }
             }
         }
 
         min_clearance
+    }
+
+    /// Clearance between the head at `(x, y, z)` and the material in cell `(ix, iy)`.
+    fn cell_clearance(&self, ix: i32, iy: i32, x: f64, y: f64, z: f64, envelope: &HeadEnvelope) -> f64 {
+        let Some(&mat_z) = self.cells.get(&(ix, iy)) else {
+            return f64::INFINITY;
+        };
+        if mat_z <= z - 1e-4 {
+            return f64::INFINITY;
+        }
+        let cell_x = (ix as f64 + 0.5) * self.cell_size_mm;
+        let cell_y = (iy as f64 + 0.5) * self.cell_size_mm;
+        let rel_x = cell_x - x;
+        let rel_y = cell_y - y;
+        let dist_xy = (rel_x * rel_x + rel_y * rel_y).sqrt();
+
+        // Ignore the immediate active nozzle zone + grid quantization radius.
+        let tip_guard = match envelope {
+            HeadEnvelope::ConeCylinder {
+                nozzle_tip_radius_mm,
+                ..
+            } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
+            HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 1.5,
+        };
+        if dist_xy <= tip_guard {
+            return f64::INFINITY;
+        }
+
+        match envelope_bottom_z(rel_x, rel_y, dist_xy, envelope) {
+            Some(envelope_z) => (z + envelope_z) - mat_z,
+            None => f64::INFINITY,
+        }
     }
 }
 
