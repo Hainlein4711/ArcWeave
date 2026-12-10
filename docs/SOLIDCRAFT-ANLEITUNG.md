@@ -21,6 +21,7 @@ Alle registrierten Einträge:
 - **ArcWeave (`arcweave`)**
   - `arcweave.configure` *(edit)* — Konfiguration & Speicherung der `ProjectSpec` im geöffneten `.sc`-Dokument (`storage@0.1`).
   - `arcweave.diagnostics` *(read)* — Schreibgeschützte Preflight-Prüfung (Kollision, Volumenfluss, Layer-Zeit, Überhänge).
+  - `arcweave.preview` *(edit)* — Zeichnet die Druckbahnen als farbige 3D-Skizze **ArcWeave Preview** ins Design (siehe Abschnitt 3, Schritt 4).
   - `arcweave.save-machine-profile` *(edit)* — Speichert ein eigenes `MachineProfile`-JSON dauerhaft im SolidCraft-Benutzerspeicher (`user-storage@0.1`, max. 48 KiB).
 - **ArcWeave Exporter (`arcweave-export`)**
   - `arcweave-export.gcode` (`.gcode`) — *ArcWeave Non-Planar G-code*
@@ -89,7 +90,28 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
 3. **Preflight prüfen (`ArcWeave` › `diagnostics`):**  
    Prüft das Toolpath-Modell vor dem Druck ohne Änderungen am Dokument und meldet mögliche Kollisionen mit dem Druckkopf, überschrittene Volumenflüsse oder zu kurze Layer-Zeiten.
 
-4. **Exportieren (`ArcWeave Export`):**  
+4. **Bahnen ansehen (`ArcWeave` › `preview`, ab der nächsten Version nach 0.2.0):**  
+   Zeichnet die erzeugten Druckbahnen als farbige 3D-Striche in eine 3D-Skizze **ArcWeave Preview**, direkt auf den Körper. Ein erneuter Aufruf ersetzt die alte Vorschau; **Remove Preview Only** löscht sie nur. Zum Ansehen den Körper im Browser ausblenden.
+
+   ![Gesamte Vorschau einer gewölbten Kuppel (mesh-nonplanar-top), Körper ausgeblendet](images/vorschau-gesamt.jpg)
+
+   | Farbe | Bahn |
+   | --- | --- |
+   | Orange | Boden- und Vollschichten |
+   | Blau | Wände |
+   | Grau | Füllung |
+   | Pink | Non-planare Deckschichten |
+   | Grün | Non-planare Wände (Vasen) |
+   | Türkis | Freistränge und Brücken |
+   | Rot (dünn) | Fahrwege, nur mit **Show Travel Moves** |
+
+   SolidCraft erlaubt einem Plugin-Lauf 256 Aufrufe und 500 Punkte je Strich. Deshalb vereinfacht die Vorschau die Bahnen (bis 0,1 mm Abweichung) und zeigt bei großen Teilen nur jede n-te Schicht. Schichten mit non-planaren Bahnen bekommen Vorrang. Mit **From Height** / **To Height** (Druckhöhe in mm) siehst du einen Ausschnitt vollständig, etwa nur die Deckschichten:
+
+   ![Nur die oberen Schichten ab 20 mm: pink die gewölbte Deckfläche, blau der planare Rand an den steilen Kanten](images/vorschau-deckflaeche.jpg)
+
+   Die Antwort nennt `layer_stride` (jede n-te normale Schicht) und `non_planar_layer_stride`. Ein Lauf dauert einige Sekunden. Die Vorschau ist eine Skizze, sie gehört nicht zum Körper und nicht zum STL-Export. Gemessen an 0.59.0: Kuppel 80 × 60 × 25 mm mit 63 000 Segmenten in 3–6 s.
+
+5. **Exportieren (`ArcWeave Export`):**  
    Wähle das gewünschte Zielformat:
    - **`.gcode`** für den direkten Druck (Klipper, Marlin, RepRapFirmware oder Dual-CoreXY)
    - **`.gcode3mf`** für ein komplettes 3MF-G-Code-Paket

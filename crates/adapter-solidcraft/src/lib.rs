@@ -3,7 +3,10 @@ wit_bindgen::generate!({
     world: "command-plugin",
 });
 
-use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset};
+use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset, run_pipeline};
+use arcweave_solidcraft_common::preview::{
+    PREVIEW_SKETCH_NAME, PreviewOptions, build_preview, preview_offset, round_point,
+};
 use arcweave_solidcraft_common::{
     is_mesh_generator, PluginParams, attach_body_mesh, build_spec_and_profiles, encode_spec_note,
     mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
@@ -24,6 +27,7 @@ impl Guest for ArcWeaveCommandPlugin {
             "configure" => handle_configure(&params),
             "diagnostics" => handle_diagnostics(&params),
             "save-machine-profile" => handle_save_machine_profile(&params),
+            "preview" => handle_preview(&params),
             other => Err(invalid_input("entry", format!("unknown entry '{other}'"))),
         }
     }
@@ -167,6 +171,132 @@ fn handle_save_machine_profile(raw_params: &str) -> Result<String, PluginError> 
         "dialect": profile.dialect,
     })
     .to_string())
+}
+
+/// Draws the generated toolpath into the design as coloured 3D brush strokes in one 3D sketch
+/// ("ArcWeave Preview"), replacing the preview of an earlier run.
+fn handle_preview(raw_params: &str) -> Result<String, PluginError> {
+    let args: Value = if raw_params.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(raw_params).map_err(|e| invalid_input("params", e))?
+    };
+    let num = |key: &str| args.get(key).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let flag = |key: &str, default: bool| args.get(key).and_then(Value::as_bool).unwrap_or(default);
+
+    control::progress(0.05, "Removing the previous preview");
+    let removed = remove_previous_preview()?;
+    if flag("remove_only", false) {
+        control::progress(1.0, "Done");
+        return Ok(json!({ "removed": removed, "strokes": 0 }).to_string());
+    }
+
+    let params = PluginParams::default();
+    let saved_spec = read_saved_spec();
+    let custom_machine =
+        load_custom_machine(saved_spec.as_ref().map(|s| s.machine_profile_id.as_str()))?;
+    let (mut spec, machine, materials, _) =
+        build_spec_and_profiles(&params, None, saved_spec.as_ref(), custom_machine, None)
+            .map_err(|e| invalid_input("params", e))?;
+    load_body_mesh(&mut spec, &params)?;
+    if control::cancelled() {
+        return Err(PluginError::Cancelled);
+    }
+
+    control::progress(0.3, "Generating toolpath");
+    let ir = run_pipeline(&spec, &machine, &materials).map_err(|e| invalid_input("params", e))?;
+    let opts = PreviewOptions {
+        max_points: num("max_points").map(|v| v as usize).unwrap_or(20_000),
+        z_from_mm: num("z_from_mm").filter(|z| *z > 0.0),
+        z_to_mm: num("z_to_mm").filter(|z| *z > 0.0),
+        show_infill: flag("show_infill", true),
+        show_travel: flag("show_travel", false),
+    };
+    let offset = preview_offset(&spec, &machine);
+    let plan = build_preview(&ir, offset, &opts);
+    if plan.strokes.is_empty() {
+        return Err(invalid_input(
+            "z_from_mm",
+            "nothing to show: no extrusion in the chosen height range",
+        ));
+    }
+
+    control::progress(0.5, "Drawing preview");
+    commands::run("sketch.create3d", &json!({ "name": PREVIEW_SKETCH_NAME }).to_string())?;
+    let n = plan.strokes.len();
+    for (i, stroke) in plan.strokes.iter().enumerate() {
+        // Every host call counts against the run's limit of 256, so check and report rarely.
+        if i % 25 == 24 {
+            if control::cancelled() {
+                return Err(PluginError::Cancelled);
+            }
+            control::progress(0.5 + 0.45 * (i as f32 / n as f32), "Drawing preview");
+        }
+        let points: Vec<[f64; 3]> = stroke.points.iter().map(|p| round_point(*p)).collect();
+        let args = json!({
+            "points": points,
+            "diameter": (stroke.diameter_mm * 1000.0).round() / 1000.0,
+            "color": stroke.color,
+        });
+        commands::run("sketch.brush_3d", &args.to_string())?;
+    }
+    commands::run("sketch.finish", "{}")?;
+
+    log::log(
+        log::Level::Info,
+        &format!(
+            "ArcWeave preview: {} strokes, {} of {} points, tolerance {} mm, every {}. layer",
+            n, plan.drawn_points, plan.source_points, plan.tolerance_mm, plan.layer_stride
+        ),
+    );
+    control::progress(1.0, "Done");
+    Ok(json!({
+        "generator_id": spec.generator_id,
+        "sketch": PREVIEW_SKETCH_NAME,
+        "removed": removed,
+        "strokes": n,
+        "drawn_points": plan.drawn_points,
+        "source_points": plan.source_points,
+        "tolerance_mm": plan.tolerance_mm,
+        "layer_stride": plan.layer_stride,
+        "non_planar_layer_stride": plan.non_planar_layer_stride,
+        "source_strokes": plan.source_strokes,
+        "offset_mm": plan.offset_mm,
+        "preflight_ok": ir.diagnostics.ok,
+    })
+    .to_string())
+}
+
+/// Deletes earlier preview sketches. Looks them up first: a refused host command would end the run.
+fn remove_previous_preview() -> Result<usize, PluginError> {
+    let raw = commands::run(
+        "document.inspect",
+        &json!({ "timeline": "summary", "bodies": false }).to_string(),
+    )?;
+    let ids = preview_feature_ids(&raw);
+    if !ids.is_empty() {
+        commands::run("timeline.delete", &json!({ "features": ids }).to_string())?;
+    }
+    Ok(ids.len())
+}
+
+fn preview_feature_ids(inspect_json: &str) -> Vec<Value> {
+    let Ok(val) = serde_json::from_str::<Value>(inspect_json) else {
+        return Vec::new();
+    };
+    val.get("timeline")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter(|f| {
+                    f.get("name").and_then(Value::as_str) == Some(PREVIEW_SKETCH_NAME)
+                        && f.get("type").and_then(Value::as_str) == Some("Sketch")
+                })
+                .filter_map(|f| f.get("id").cloned())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// For mesh generators: reads the body's mesh via `model.mesh` and puts it into the spec.

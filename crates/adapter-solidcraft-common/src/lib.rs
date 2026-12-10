@@ -1,3 +1,5 @@
+pub mod preview;
+
 use std::collections::BTreeMap;
 
 use arcweave_core::model::{

@@ -255,6 +255,8 @@ solidcraft-cli plugin test plugins/arcweave-export --require-cases
 
 To try ArcWeave immediately, open any ready-made scene in [`examples/solidcraft/`](examples/README.md) (`demo-wave-vase.sc`, `demo-strand-wall.sc`, or `demo-strand-wall-preview.sc` with embedded 3D strands), or inspect [`examples/preview/`](examples/preview/) and regenerate via `cargo run -p arcweave-xtask -- build-examples`.
 
+New users: the [SolidCraft quick start](docs/SOLIDCRAFT-QUICKSTART.md) shows the five steps from body to G-code, including the toolpath preview in SolidCraft.
+
 For a detailed German walkthrough (UI workflow, design-dimension derivation, generators, custom profile import, and SolidCraft chat/CLI troubleshooting), see [`docs/SOLIDCRAFT-ANLEITUNG.md`](docs/SOLIDCRAFT-ANLEITUNG.md).
 
 ---

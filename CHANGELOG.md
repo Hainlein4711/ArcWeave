@@ -4,6 +4,13 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `arcweave.preview` (command plugin, ribbon group ArcWeave): draws the generated toolpath into the open design as coloured 3D brush strokes in one 3D sketch, `ArcWeave Preview`, placed on the body for the mesh generators. A new run replaces the old sketch; `remove_only` deletes it. Fields `max_points`, `z_from_mm`, `z_to_mm`, `show_infill`, `show_travel`. To stay within SolidCraft's 256 host calls per run and 500 points per stroke it simplifies the paths (up to 0.1 mm) and then shows every n-th layer, keeping layers with non-planar paths first. The plugin now also requests `document.inspect`, `timeline.delete`, `sketch.create3d`, `sketch.brush_3d` and `sketch.finish`.
+
+### Documentation
+- `docs/SOLIDCRAFT-QUICKSTART.md`: short English guide with example pictures for users who find ArcWeave in a plugin directory.
+- `docs/SOLIDCRAFT-ANLEITUNG.md`: toolpath preview in SolidCraft.
+
 ## [0.2.0] - 2026-12-10
 
 > **Not yet tested on a printer.** The mesh generators (`mesh-vase`, `mesh-nonplanar-top`) have passed the automated tests and live runs in SolidCraft, but no part has been printed with them yet. With the generic Klipper machine profile the head envelope only allows top-skin slopes of roughly 10-12°; steeper areas stay planar. Check the preview and the preflight findings before printing.

@@ -422,7 +422,8 @@
   "runtime": {
     "module": "arcweave.wasm",
     "data_format": 1,
-    "commands": ["inspect.measure", "sketch.inspect", "model.mesh", "storage.get", "storage.set", "note.list", "note.add", "note.update"],
+    "commands": ["inspect.measure", "sketch.inspect", "model.mesh", "storage.get", "storage.set", "note.list", "note.add", "note.update",
+      "document.inspect", "timeline.delete", "sketch.create3d", "sketch.brush_3d", "sketch.finish"],
     "entries": [
       {
         "name": "configure",
@@ -483,6 +484,61 @@
         "slots": [{ "kind": "ribbon", "name": "Inspect" }]
       },
       {
+        "name": "preview",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-icon": "icons/arcweave.svg",
+          "additionalProperties": false,
+          "properties": {
+            "max_points": {
+              "type": "integer",
+              "title": "Point Budget",
+              "default": 20000,
+              "minimum": 1000,
+              "maximum": 100000,
+              "description": "Most path points drawn. Above it the paths are simplified, then only every n-th layer is shown. More points take longer to draw."
+            },
+            "z_from_mm": {
+              "type": "number",
+              "title": "From Height",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 1000,
+              "unit": "mm",
+              "description": "Show only paths at or above this print height (0 = from the bed)."
+            },
+            "z_to_mm": {
+              "type": "number",
+              "title": "To Height",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 1000,
+              "unit": "mm",
+              "description": "Show only paths at or below this print height (0 = to the top)."
+            },
+            "show_infill": {
+              "type": "boolean",
+              "title": "Show Infill",
+              "default": true
+            },
+            "show_travel": {
+              "type": "boolean",
+              "title": "Show Travel Moves",
+              "default": false
+            },
+            "remove_only": {
+              "type": "boolean",
+              "title": "Remove Preview Only",
+              "default": false,
+              "description": "Delete the ArcWeave Preview sketch without drawing a new one."
+            }
+          }
+        },
+        "slots": [{ "kind": "ribbon", "name": "Inspect" }]
+      },
+      {
         "name": "save-machine-profile",
         "effect": "edit",
         "input_schema": {
@@ -505,7 +561,7 @@
       {
         "label": "ArcWeave",
         "icon": "icons/arcweave.svg",
-        "entries": ["configure", "diagnostics"]
+        "entries": ["configure", "preview", "diagnostics"]
       }
     ],
     "limits": {

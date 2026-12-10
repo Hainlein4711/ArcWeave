@@ -1,0 +1,14 @@
+{
+  "entry": "preview",
+  "params": {
+    "remove_only": true
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "removed": 0,
+        "strokes": 0
+      }
+    }
+  }
+}

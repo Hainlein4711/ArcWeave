@@ -1,0 +1,16 @@
+{
+  "entry": "preview",
+  "params": {
+    "max_points": 5000
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "generator_id": "nonplanar-vase",
+        "sketch": "ArcWeave Preview",
+        "removed": 0,
+        "preflight_ok": true
+      }
+    }
+  }
+}
