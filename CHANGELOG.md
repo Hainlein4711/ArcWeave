@@ -4,6 +4,10 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+> **Not yet tested on a printer.** The mesh generators (`mesh-vase`, `mesh-nonplanar-top`) have passed the automated tests and live runs in SolidCraft, but no part has been printed with them yet. With the generic Klipper machine profile the head envelope only allows top-skin slopes of roughly 10-12°; steeper areas stay planar. Check the preview and the preflight findings before printing.
+
 ### Added
 - `mesh-nonplanar-top` generator: solid print of any closed SolidCraft body (walls, solid and sparse infill per planar layer) whose top skin follows the body's top surface where the slope and the head envelope allow. The lowest skin layer varies its bead height to fill the planar staircase. New form fields `wall_count`, `top_layers`, `infill_percent`, `max_top_slope_deg`; new segment roles `infill` and `non_planar_top`. The edge of the non-planar zone is smoothed (rounded opening and a small closing) instead of following the 0.4 mm grid.
 - `mesh-vase` generator: continuous spiral along the outer skin of any closed SolidCraft body, read via `model.mesh` (form fields `mesh_body`, `mesh_tolerance_mm`, `point_spacing_mm`). Plugins request `model.mesh` and a fuel limit of 1e11.
@@ -14,6 +18,8 @@ All notable changes to **ArcWeave** are documented in this file.
 - CI: SolidCraft plugin check/test now runs as a matrix against SolidCraft 0.58.0 and 0.59.0.
 
 ### Changed
+- Profile importer: Bambu Studio / OrcaSlicer reference files are split on their machine start/end markers, absolute end-Z moves are parked safely, and slicer ballast (config block, comment-only lines, trailing comments) is stripped so real start blocks fit the 48 KiB plugin budget.
+- Version 0.2.0 for the workspace crates, both SolidCraft plugins and ArcWeave Studio.
 - `HEAD_COLLISION` check skips material at most 0.02 mm above the nozzle tip and keeps per-block height maxima; 3-4x faster with the same findings.
 
 ### Documentation
