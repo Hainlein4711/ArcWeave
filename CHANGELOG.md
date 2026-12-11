@@ -5,6 +5,7 @@ All notable changes to **ArcWeave** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `mesh-vase` and `mesh-nonplanar-top`: optional brim (`brim_width_mm`, 0 = off). Concentric rings around the first layer's outer outline, printed outside-in at half speed with role `skirt`, in the same layer as the body. Form field in both SolidCraft plugins, German label in ArcWeave Studio. The Studio viewer and the SolidCraft preview draw it light grey.
 - `arcweave.preview` (command plugin, ribbon group ArcWeave): draws the generated toolpath into the open design as coloured 3D brush strokes in one 3D sketch, `ArcWeave Preview`, placed on the body for the mesh generators. A new run replaces the old sketch; `remove_only` deletes it. Fields `max_points`, `z_from_mm`, `z_to_mm`, `show_infill`, `show_travel`. To stay within SolidCraft's 256 host calls per run and 500 points per stroke it simplifies the paths (up to 0.1 mm) and then shows every n-th layer, keeping layers with non-planar paths first. The plugin now also requests `document.inspect`, `timeline.delete`, `sketch.create3d`, `sketch.brush_3d` and `sketch.finish`.
 
 ### Documentation

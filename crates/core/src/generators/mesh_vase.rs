@@ -74,6 +74,7 @@ impl PathGenerator for MeshVaseGenerator {
                     1.0,
                     45.0,
                 ),
+                brim_field(),
                 int_field(
                     "bottom_layers",
                     "Solid Bottom Layers",
@@ -284,7 +285,8 @@ impl PathGenerator for MeshVaseGenerator {
         let fan_off_layers = mat.cooling.first_layers_fan_off;
         let aux = mat.cooling.aux_fan_pct;
         let tool = assign.tool_id;
-        let mut segs = Vec::new();
+        let brim_width = get_f64(p, "brim_width_mm", 0.0, 0.0, 50.0)?;
+        let mut segs = brim(&mesh, brim_width, w, h, (speed * 0.5).max(10.0), aux, temp, tool)?;
 
         // 1. Solid bottom: spiral from the outline towards the centre, by scaling about the centroid.
         if let Some(outline) = bottom_outline.as_ref() {
@@ -633,6 +635,69 @@ fn is_star_shaped(pts: &[[f64; 3]], c: [f64; 2]) -> bool {
         let (a, b) = (pts[i], pts[(i + 1) % n]);
         (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1]) > -1e-9
     })
+}
+
+/// Form field shared by the mesh generators.
+pub(crate) fn brim_field() -> crate::traits::ParameterField {
+    float_field(
+        "brim_width_mm",
+        "Brim Width",
+        Some("mm"),
+        "Adhesion",
+        "Rings around the first layer for bed adhesion (0 = no brim).",
+        0.0,
+        20.0,
+        0.5,
+        0.0,
+    )
+}
+
+/// Brim around the body's first layer: concentric rings of width `w`, printed outside-in so
+/// the nozzle ends next to the part. Holes of the footprint get no rings.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn brim(
+    mesh: &TriMesh,
+    width_mm: f64,
+    w: f64,
+    h: f64,
+    speed: f64,
+    aux: f64,
+    temp: f64,
+    tool: u8,
+) -> Result<Vec<Segment>, CoreError> {
+    let mut segs = Vec::new();
+    if width_mm <= 1e-6 {
+        return Ok(segs);
+    }
+    let section = mesh.section_at(h * 0.5)?;
+    let contours: Vec<crate::geom2d::Path> = section
+        .contours
+        .iter()
+        .map(|c| c.points_mm.iter().map(|q| [q[0], q[1]]).collect())
+        .collect();
+    let outer: crate::geom2d::Region = crate::geom2d::region_from_contours(&contours)
+        .into_iter()
+        .map(|s| vec![s[0].clone()])
+        .collect();
+    if outer.is_empty() {
+        return Ok(segs);
+    }
+    let pitch = w - h * (1.0 - std::f64::consts::FRAC_PI_4);
+    let rings = (width_mm / pitch).ceil().max(1.0) as usize;
+    let z = h;
+    for i in (0..rings).rev() {
+        let ring = crate::geom2d::offset_round(&outer, w * 0.5 + pitch * i as f64);
+        for c in ring.iter().flatten() {
+            if c.len() < 3 {
+                continue;
+            }
+            segs.push(travel(tool, [c[0][0], c[0][1], z], temp));
+            for q in c[1..].iter().chain(std::iter::once(&c[0])) {
+                segs.push(extrude(tool, [q[0], q[1], z], w, h, speed, 0.0, aux, temp, SegmentRole::Skirt));
+            }
+        }
+    }
+    Ok(segs)
 }
 
 pub(crate) fn finding(severity: Severity, code: &str, message: &str) -> DiagnosticFinding {

@@ -7,7 +7,7 @@
 
 use crate::collision::envelope_bottom_z;
 use crate::error::CoreError;
-use crate::generators::mesh_vase::{extrude, finding, layer_mark, placed_mesh};
+use crate::generators::mesh_vase::{brim, brim_field, extrude, finding, layer_mark, placed_mesh};
 use crate::generators::nonplanar_vase::{
     build_tool_table, empty_ir_with_tools, float_field, get_f64, get_u32, int_field,
     plate_center,
@@ -55,6 +55,7 @@ impl PathGenerator for MeshTopGenerator {
                 int_field("infill_percent", "Infill", "Shell", "Sparse infill density in percent (0 = hollow).", 0, 100, 15),
                 float_field("max_top_slope_deg", "Max. Non-Planar Slope", Some("deg"), "Non-Planar", "Steepest top surface printed non-planar. The head shape may lower it further.", 0.0, 60.0, 1.0, 30.0),
                 float_field("point_spacing_mm", "Point Spacing", Some("mm"), "Quality", "Sampling distance along non-planar paths.", 0.2, 3.0, 0.1, 0.5),
+                brim_field(),
             ],
         }
     }
@@ -88,6 +89,7 @@ impl PathGenerator for MeshTopGenerator {
         let infill = get_u32(p, "infill_percent", 15, 0, 100)?;
         let max_slope = get_f64(p, "max_top_slope_deg", 30.0, 0.0, 80.0)?;
         let spacing = get_f64(p, "point_spacing_mm", 0.5, 0.1, 5.0)?;
+        let brim_width = get_f64(p, "brim_width_mm", 0.0, 0.0, 50.0)?;
 
         // Distance between neighbouring beads so they fill the area (rounded bead ends).
         let pitch = w - h * (1.0 - std::f64::consts::FRAC_PI_4);
@@ -142,7 +144,11 @@ impl PathGenerator for MeshTopGenerator {
         let fan_max = mat.cooling.max_fan_pct;
         let aux = mat.cooling.aux_fan_pct;
         let tool = assign.tool_id;
-        let mut out = Emitter { segs: Vec::new(), pos: None, tool, temp };
+        let brim_segs = brim(&mesh, brim_width, w, h, (speed * 0.5).max(10.0), aux, temp, tool)?;
+        let brim_end = brim_segs.last().map(|s| s.end_mm);
+        // The brim belongs to the first layer: no layer mark between it and the body.
+        let brim_len = brim_segs.len();
+        let mut out = Emitter { segs: brim_segs, pos: brim_end, tool, temp };
 
         // 1. Planar layers. All sections first: solid skins come from comparing neighbours.
         let layer_count = ((body_top + 1e-6) / h).floor() as usize;
@@ -199,7 +205,9 @@ impl PathGenerator for MeshTopGenerator {
             let first_layer = k == 0;
             let layer_speed = if first_layer { (speed * 0.5).max(10.0) } else { speed };
             let ctx = Bead { w, h, fan, aux };
-            out.next_layer(SegmentRole::Wall);
+            if out.segs.len() > brim_len {
+                out.next_layer(SegmentRole::Wall);
+            }
 
             // Walls, innermost first.
             for i in (0..walls).rev() {
@@ -241,7 +249,7 @@ impl PathGenerator for MeshTopGenerator {
                 }
             }
         }
-        if out.segs.is_empty() {
+        if out.segs.len() == brim_len {
             return Err(CoreError::InvalidSpec("body mesh gives no printable layers".into()));
         }
 

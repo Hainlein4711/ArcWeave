@@ -189,3 +189,29 @@ fn missing_mesh_is_a_clear_error() {
     let err = run_pipeline(&s, &machine, &[pla]).unwrap_err().to_string();
     assert!(err.contains("mesh"), "{err}");
 }
+
+#[test]
+fn brim_rings_surround_the_first_layer() {
+    let ir = run(&spec(
+        "zyl_005",
+        &[("line_width_mm", json!(0.6)), ("layer_height_mm", json!(0.2)), ("brim_width_mm", json!(4.0))],
+    ));
+    assert!(errors(&ir).is_empty(), "{:?}", errors(&ir));
+    let c = plate_center();
+    let extrudes: Vec<_> = ir.segments.iter().filter(|s| s.kind == SegmentKind::Extrude).collect();
+    let brim: Vec<_> = extrudes.iter().filter(|s| s.role == SegmentRole::Skirt).collect();
+    assert!(brim.len() > 100, "{}", brim.len());
+    // The brim comes first, lies on the first layer and fills the band outside the cylinder (r 20).
+    assert!(extrudes.iter().take(brim.len()).all(|s| s.role == SegmentRole::Skirt));
+    let radii: Vec<f64> = brim.iter().map(|s| ((s.end_mm[0] - c[0]).powi(2) + (s.end_mm[1] - c[1]).powi(2)).sqrt()).collect();
+    assert!(brim.iter().all(|s| (s.end_mm[2] - 0.2).abs() < 1e-9));
+    let (rmin, rmax) = radii.iter().fold((f64::MAX, f64::MIN), |a, r| (a.0.min(*r), a.1.max(*r)));
+    assert!((rmin - 20.3).abs() < 0.1, "{rmin}");
+    assert!(rmax > 23.9 && rmax < 24.6, "{rmax}");
+    // Printed outside-in: the last ring hugs the body.
+    assert!((radii.last().unwrap() - 20.3).abs() < 0.1);
+
+    // Without the field nothing changes.
+    let plain = run(&spec("zyl_005", &[("line_width_mm", json!(0.6)), ("layer_height_mm", json!(0.2))]));
+    assert!(!plain.segments.iter().any(|s| s.role == SegmentRole::Skirt));
+}

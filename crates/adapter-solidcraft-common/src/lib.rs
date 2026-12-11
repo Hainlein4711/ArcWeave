@@ -55,6 +55,7 @@ pub struct PluginParams {
     pub top_layers: Option<u32>,
     pub infill_percent: Option<u32>,
     pub max_top_slope_deg: Option<f64>,
+    pub brim_width_mm: Option<f64>,
 }
 
 impl PluginParams {
@@ -349,6 +350,9 @@ pub fn build_spec_and_profiles(
     }
     if let Some(v) = params.max_top_slope_deg {
         map.insert("max_top_slope_deg".into(), json!(v));
+    }
+    if let Some(v) = params.brim_width_mm {
+        map.insert("brim_width_mm".into(), json!(v));
     }
 
     let geometry_inputs = if is_mesh_generator(&generator_id) {
@@ -686,13 +690,14 @@ mod tests {
             top_layers: Some(4),
             infill_percent: Some(20),
             max_top_slope_deg: Some(25.0),
+            brim_width_mm: Some(3.0),
             layer_height_mm: Some(0.3),
             line_width_mm: Some(0.5),
             ..Default::default()
         };
         let (mut spec, machine, materials, _) =
             build_spec_and_profiles(&params, None, None, None, None).unwrap();
-        for (k, v) in [("wall_count", json!(3)), ("top_layers", json!(4)), ("infill_percent", json!(20)), ("max_top_slope_deg", json!(25.0))] {
+        for (k, v) in [("wall_count", json!(3)), ("top_layers", json!(4)), ("infill_percent", json!(20)), ("max_top_slope_deg", json!(25.0)), ("brim_width_mm", json!(3.0))] {
             assert_eq!(spec.params.get(k), Some(&v), "{k}");
         }
         assert_eq!(mesh_request(&spec, &params, None).map(|r| r.0).as_deref(), Some("Kasten"));

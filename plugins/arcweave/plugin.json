@@ -49,6 +49,16 @@
       "description": "Target distance between path points along the wall.",
       "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
     },
+    "brim_width_mm": {
+      "type": "number",
+      "title": "Brim Width",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 20,
+      "unit": "mm",
+      "description": "Rings around the first layer for bed adhesion (0 = no brim). Printed outside-in at half speed.",
+      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+    },
     "wall_count": {
       "type": "integer",
       "title": "Walls",
@@ -439,6 +449,7 @@
             "mesh_body": { "$ref": "#/$defs/mesh_body" },
             "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
             "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
+            "brim_width_mm": { "$ref": "#/$defs/brim_width_mm" },
             "wall_count": { "$ref": "#/$defs/wall_count" },
             "top_layers": { "$ref": "#/$defs/top_layers" },
             "infill_percent": { "$ref": "#/$defs/infill_percent" },

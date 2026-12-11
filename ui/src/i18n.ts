@@ -213,6 +213,7 @@ const DE_GROUPS: Record<string, string> = {
   Bands: "Kalibrierbänder",
   "Free-Strand": "Freistrang-Gitter",
   Shell: "Hülle & Füllung",
+  Adhesion: "Haftung",
 };
 
 const DE_PARAM_LABELS: Record<string, string> = {
@@ -249,6 +250,7 @@ const DE_PARAM_LABELS: Record<string, string> = {
   infill_percent: "Füllung",
   max_top_slope_deg: "Max. Neigung non-planar",
   point_spacing_mm: "Punktabstand",
+  brim_width_mm: "Brim-Breite",
 };
 
 const DE_ENUM_OPTIONS: Record<string, string> = {
@@ -314,6 +316,10 @@ const PARAM_DESCRIPTIONS: Record<string, { de: string; en: string }> = {
   point_spacing_mm: {
     de: "Abstand der Bahnpunkte entlang non-planarer Bahnen. Kleinere Werte folgen der Oberfläche genauer, erzeugen aber mehr G-Code.",
     en: "Sampling distance along non-planar paths. Smaller values follow the surface more closely but produce more G-code.",
+  },
+  brim_width_mm: {
+    de: "Ringe um die erste Schicht für bessere Haftung am Druckbett (0 = kein Brim).",
+    en: "Rings around the first layer for bed adhesion (0 = no brim).",
   },
   height_mm: {
     de: "Gesamthöhe des Bauteils in Z. Höhere Werte verlängern Druckzeit und Bauhöhe innerhalb des Bauraums.",

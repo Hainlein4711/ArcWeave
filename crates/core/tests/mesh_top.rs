@@ -247,3 +247,28 @@ fn overhang_underside_gets_solid_layers() {
     // Middle of the plate (z = 12.0) with 0 % infill: nothing.
     assert!(len_at(11.9, 12.1, &mut cur) < 1.0);
 }
+
+#[test]
+fn brim_belongs_to_the_first_layer() {
+    let plain = run(&spec(dome(), &[]));
+    let ir = run(&spec(dome(), &[("brim_width_mm", json!(5.0))]));
+    assert!(errors(&ir).is_empty(), "{:?}", errors(&ir));
+    let marks = |ir: &ToolpathIR| ir.segments.iter().filter(|s| s.kind == SegmentKind::LayerMark).count();
+    assert_eq!(marks(&ir), marks(&plain));
+    let brim: Vec<_> = ir.segments.iter().filter(|s| s.kind == SegmentKind::Extrude && s.role == SegmentRole::Skirt).collect();
+    assert!(!brim.is_empty());
+    assert!(!plain.segments.iter().any(|s| s.role == SegmentRole::Skirt));
+    // Dome footprint 60 x 40 around the plate centre; the brim stays outside it and within 5 mm.
+    let pts: Vec<[f64; 3]> = plain.segments.iter().filter(|s| s.kind == SegmentKind::Extrude).map(|s| s.end_mm).collect();
+    let mid = |i: usize| {
+        let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p[i]), a.1.max(p[i])));
+        (lo + hi) * 0.5
+    };
+    let (x0, y0) = (mid(0), mid(1));
+    for s in &brim {
+        let (dx, dy) = ((s.end_mm[0] - x0).abs(), (s.end_mm[1] - y0).abs());
+        assert!((s.end_mm[2] - 0.2).abs() < 1e-9);
+        assert!(dx > 30.1 || dy > 20.1, "{:?}", s.end_mm);
+        assert!(dx < 30.0 + 5.6 && dy < 20.0 + 5.6, "{:?}", s.end_mm);
+    }
+}

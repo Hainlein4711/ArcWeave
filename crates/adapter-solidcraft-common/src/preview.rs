@@ -89,6 +89,7 @@ pub fn role_color(role: SegmentRole) -> [u8; 3] {
         SegmentRole::NonPlanarTop => [0xf4, 0x72, 0xb6],
         SegmentRole::Infill => [0x94, 0xa3, 0xb8],
         SegmentRole::Calib => [0xa7, 0x8b, 0xfa],
+        SegmentRole::Skirt => [0xe5, 0xe7, 0xeb],
         SegmentRole::Travel => [0xef, 0x44, 0x44],
         _ => [0x60, 0xa5, 0xfa],
     }

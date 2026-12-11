@@ -147,8 +147,8 @@ cargo run -p arcweave-xtask -- build-examples
 | `nonplanar-vase` | Spiral-Vase mit sinusförmiger Z-Wellenmodulation und kontinuierlicher Extrusion | `height_mm`, `base_radius_mm`, `top_radius_mm`, `profile_shape`, `wave_amplitude_mm`, `wave_count`, `twist_deg`, `segments_per_rev`, `layer_height_mm`, `line_width_mm`, `speed_mm_s`, `bottom_layers`, `svg_outline` |
 | `strand-wall` | Offenes, räumlich verwobenes Freistrang-Gitter | `height_mm`, `base_radius_mm`, `top_radius_mm`, `profile_shape`, `rounds` (1–3), `fields_per_rev` (4–48), `twist_deg`, `line_width_mm`, `speed_mm_s`, `bottom_layers`, `svg_outline`, optional `secondary_material_preset` |
 | `strand-calib` | Kalibrierstruktur zum Testen freitragender Stränge und Geschwindigkeitsbereiche | `layer_height_mm`, `line_width_mm` |
-| `mesh-vase` | Spirale entlang der Außenhaut eines beliebigen geschlossenen SolidCraft-Körpers, optional mit Boden und Z-Welle | `mesh_body`, `mesh_tolerance_mm`, `point_spacing_mm`, `layer_height_mm`, `line_width_mm`, `bottom_layers`, `wave_amplitude_mm` |
-| `mesh-nonplanar-top` | Massiver Druck eines beliebigen geschlossenen Körpers: planare Wände und Füllung, die obersten Schichten folgen der gewölbten Oberseite | `mesh_body`, `mesh_tolerance_mm`, `wall_count`, `infill_percent`, `top_layers`, `max_top_slope_deg`, `bottom_layers`, `layer_height_mm`, `line_width_mm`, `point_spacing_mm` |
+| `mesh-vase` | Spirale entlang der Außenhaut eines beliebigen geschlossenen SolidCraft-Körpers, optional mit Boden und Z-Welle | `mesh_body`, `mesh_tolerance_mm`, `point_spacing_mm`, `layer_height_mm`, `line_width_mm`, `bottom_layers`, `wave_amplitude_mm`, `brim_width_mm` |
+| `mesh-nonplanar-top` | Massiver Druck eines beliebigen geschlossenen Körpers: planare Wände und Füllung, die obersten Schichten folgen der gewölbten Oberseite | `mesh_body`, `mesh_tolerance_mm`, `wall_count`, `infill_percent`, `top_layers`, `max_top_slope_deg`, `bottom_layers`, `layer_height_mm`, `line_width_mm`, `point_spacing_mm`, `brim_width_mm` |
 
 ### Eigene Körper drucken (`mesh-vase`, `mesh-nonplanar-top`)
 
@@ -156,10 +156,11 @@ cargo run -p arcweave-xtask -- build-examples
 2. **Mesh Tolerance** auf 0 lassen: Bis 120 mm Kantenlänge wird mit 0,05 mm gelesen, darüber gröber. SolidCraft nimmt höchstens 16 384 Dreiecke an und bricht sonst den ganzen Aufruf ab; dann die Toleranz erhöhen.
 3. Bei `mesh-nonplanar-top` bestimmt **Max. Non-Planar Slope** die steilste Oberseite, die gewölbt gedruckt wird. Das Kopfprofil senkt die Grenze oft weiter: Mit einer flachen Düsenspitze von 1,5 mm Radius (Profil generic-klipper) sind nur etwa 10–12° möglich. Steilere Bereiche bekommen planare Deckschichten. Der Befund `mesh_nonplanar_share` nennt den Anteil.
 4. Die Oberseite wird zuletzt gedruckt, nach allen planaren Schichten. Fahrten zwischen gewölbten Bahnen heben 0,8 mm über das nahe Material an.
+5. **Brim Width** (`brim_width_mm`, Standard 0 = aus) legt Ringe um die erste Schicht, gedruckt von außen nach innen mit halber Geschwindigkeit. Für dünne Vasenwände und kleine Standflächen sind 3–5 mm ein guter Start. Der Brim liegt in der ersten Schicht; ragt er über das Druckbett hinaus, meldet die Prüfung `OUT_OF_BUILD_VOLUME`. Löcher in der Standfläche bekommen keinen Brim.
 
 Vollschichten entstehen überall dort, wo der Körper innerhalb von `bottom_layers` Schichten darunter oder `top_layers` Schichten darüber endet, also auch über Überhängen und unter Absätzen.
 
-Grenzen: Der Rand der gewölbten Zone ist im 0,4-mm-Raster gezackt. Stützmaterial gibt es nicht; Überhänge werden ohne Prüfung frei gedruckt.
+Grenzen: Stützmaterial gibt es nicht; Überhänge werden ohne Prüfung frei gedruckt.
 
 ### Eingebaute Maschinen- und Material-Presets
 

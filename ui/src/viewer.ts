@@ -416,6 +416,9 @@ function segmentColor(
       case "calib":
         out.setHex(0xa78bfa);
         return;
+      case "skirt":
+        out.setHex(0xe5e7eb);
+        return;
       default:
         out.setHex(0x60a5fa);
         return;
