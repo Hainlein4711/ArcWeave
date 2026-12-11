@@ -30,7 +30,7 @@ The settings are saved in the design.
 
 ## 4. Look at the toolpath in SolidCraft
 
-**ArcWeave › `preview`** (in the release after 0.2.0) draws the toolpath into the design as a 3D sketch named **ArcWeave Preview**. Hide the body in the browser to see it.
+**ArcWeave › `preview`** (since 0.3.0) draws the toolpath into the design as a 3D sketch named **ArcWeave Preview**. Hide the body in the browser to see it.
 
 ![Whole toolpath of a domed part: orange base, blue walls, grey infill, pink curved top](images/vorschau-gesamt.jpg)
 

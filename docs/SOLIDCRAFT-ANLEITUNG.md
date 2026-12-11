@@ -90,7 +90,7 @@ Dieser Befehl kompiliert beide Rust-Adapter nach `wasm32-unknown-unknown` (`--re
 3. **Preflight prüfen (`ArcWeave` › `diagnostics`):**  
    Prüft das Toolpath-Modell vor dem Druck ohne Änderungen am Dokument und meldet mögliche Kollisionen mit dem Druckkopf, überschrittene Volumenflüsse oder zu kurze Layer-Zeiten.
 
-4. **Bahnen ansehen (`ArcWeave` › `preview`, ab der nächsten Version nach 0.2.0):**  
+4. **Bahnen ansehen (`ArcWeave` › `preview`, ab Version 0.3.0):**  
    Zeichnet die erzeugten Druckbahnen als farbige 3D-Striche in eine 3D-Skizze **ArcWeave Preview**, direkt auf den Körper. Ein erneuter Aufruf ersetzt die alte Vorschau; **Remove Preview Only** löscht sie nur. Zum Ansehen den Körper im Browser ausblenden.
 
    ![Gesamte Vorschau einer gewölbten Kuppel (mesh-nonplanar-top), Körper ausgeblendet](images/vorschau-gesamt.jpg)

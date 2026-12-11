@@ -1,7 +1,7 @@
 {
   "id": "arcweave",
   "name": "ArcWeave",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Printer-agnostic non-planar 3D printing toolpath generator and preflight diagnostics. Verify G-code before printing; use at your own risk.",
   "updates": { "github": "Hainlein4711/arcweave-solidcraft" },
   "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1"],
