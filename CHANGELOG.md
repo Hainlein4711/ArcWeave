@@ -4,6 +4,12 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
+### Changed
+- SolidCraft plugins (`arcweave`, `arcweave-export`): clearer companion plugin cross-linking in plugin descriptions, `configure` / `preview` log next-step hints pointing to `File › Export` and ArcWeave Exporter, and Workshop listings.
+- Verified both SolidCraft plugins against SolidCraft `0.66.0`.
+
 ## [0.3.0] - 2026-12-12
 
 > **Not yet tested on a printer.** Like the mesh generators in 0.2.0, the brim has passed the automated tests but has not been printed yet. Check the preview and the preflight findings before printing.

@@ -94,7 +94,7 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
     log::log(
         log::Level::Info,
         &format!(
-            "ArcWeave configured '{}' ({} segments, ok={})",
+            "ArcWeave configured '{}' ({} segments, ok={}). Next: run ArcWeave › preview, then File › Export › ArcWeave Non-Planar G-code / 3MF (requires companion plugin ArcWeave Exporter: https://workshop.solidcraft.io/plugin/hainlein/arcweave-export).",
             payload.generator_id, payload.summary.segment_count, payload.ok
         ),
     );
@@ -245,7 +245,7 @@ fn handle_preview(raw_params: &str) -> Result<String, PluginError> {
     log::log(
         log::Level::Info,
         &format!(
-            "ArcWeave preview: {} strokes, {} of {} points, tolerance {} mm, every {}. layer",
+            "ArcWeave preview: {} strokes, {} of {} points, tolerance {} mm, every {}. layer. Next: export via File › Export › ArcWeave Non-Planar G-code / 3MF (companion plugin: https://workshop.solidcraft.io/plugin/hainlein/arcweave-export).",
             n, plan.drawn_points, plan.source_points, plan.tolerance_mm, plan.layer_stride
         ),
     );
