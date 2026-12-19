@@ -56,6 +56,12 @@ pub struct PluginParams {
     pub infill_percent: Option<u32>,
     pub max_top_slope_deg: Option<f64>,
     pub brim_width_mm: Option<f64>,
+    pub dome_shape: Option<String>,
+    pub top_hole_radius_mm: Option<f64>,
+    pub ripple_amplitude_mm: Option<f64>,
+    pub ripple_count: Option<u32>,
+    pub wall_layers: Option<u32>,
+    pub top_pattern: Option<String>,
 }
 
 impl PluginParams {
@@ -353,6 +359,24 @@ pub fn build_spec_and_profiles(
     }
     if let Some(v) = params.brim_width_mm {
         map.insert("brim_width_mm".into(), json!(v));
+    }
+    if let Some(v) = &params.dome_shape {
+        map.insert("dome_shape".into(), json!(v));
+    }
+    if let Some(v) = params.top_hole_radius_mm {
+        map.insert("top_hole_radius_mm".into(), json!(v));
+    }
+    if let Some(v) = params.ripple_amplitude_mm {
+        map.insert("ripple_amplitude_mm".into(), json!(v));
+    }
+    if let Some(v) = params.ripple_count {
+        map.insert("ripple_count".into(), json!(v));
+    }
+    if let Some(v) = params.wall_layers {
+        map.insert("wall_layers".into(), json!(v));
+    }
+    if let Some(v) = &params.top_pattern {
+        map.insert("top_pattern".into(), json!(v));
     }
 
     let geometry_inputs = if is_mesh_generator(&generator_id) {

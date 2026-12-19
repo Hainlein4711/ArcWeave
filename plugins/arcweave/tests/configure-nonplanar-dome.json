@@ -1,0 +1,24 @@
+{
+  "entry": "configure",
+  "params": {
+    "generator": "nonplanar-dome",
+    "machine_preset": "generic-klipper",
+    "material_preset": "pla",
+    "base_radius_mm": 40,
+    "height_mm": 35,
+    "dome_shape": "spherical",
+    "top_hole_radius_mm": 12,
+    "ripple_amplitude_mm": 1.0,
+    "ripple_count": 8,
+    "wall_layers": 2
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "ok": true,
+        "generator_id": "nonplanar-dome",
+        "machine_id": "generic-klipper"
+      }
+    }
+  }
+}

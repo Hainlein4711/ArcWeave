@@ -1,6 +1,7 @@
 pub mod hybrid_vessel;
 pub mod mesh_top;
 pub mod mesh_vase;
+pub mod nonplanar_dome;
 pub mod nonplanar_vase;
 pub mod strand_calib;
 pub mod strand_wall;
@@ -10,6 +11,7 @@ use crate::traits::PathGenerator;
 pub use hybrid_vessel::HybridVesselGenerator;
 pub use mesh_top::MeshTopGenerator;
 pub use mesh_vase::MeshVaseGenerator;
+pub use nonplanar_dome::NonPlanarDomeGenerator;
 pub use nonplanar_vase::NonPlanarVaseGenerator;
 pub use strand_calib::StrandCalibGenerator;
 pub use strand_wall::StrandWallGenerator;
@@ -23,6 +25,7 @@ pub fn builtin_generators() -> Vec<Box<dyn PathGenerator>> {
         Box::new(StrandCalibGenerator),
         Box::new(MeshVaseGenerator),
         Box::new(MeshTopGenerator),
+        Box::new(NonPlanarDomeGenerator),
     ]
 }
 

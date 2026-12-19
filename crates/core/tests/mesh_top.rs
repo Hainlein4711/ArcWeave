@@ -272,3 +272,15 @@ fn brim_belongs_to_the_first_layer() {
         assert!(dx < 30.0 + 5.6 && dy < 20.0 + 5.6, "{:?}", s.end_mm);
     }
 }
+
+#[test]
+fn concentric_top_pattern_drapes_curved_top() {
+    let ir = run(&spec(dome(), &[("top_pattern", json!("concentric"))]));
+    assert!(errors(&ir).is_empty(), "{:?}", errors(&ir));
+    let np_count = ir
+        .segments
+        .iter()
+        .filter(|s| s.kind == SegmentKind::Extrude && s.role == SegmentRole::NonPlanarTop)
+        .count();
+    assert!(np_count > 10, "expected non-planar top segments, got {np_count}");
+}

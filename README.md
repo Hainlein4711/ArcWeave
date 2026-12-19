@@ -221,7 +221,7 @@ cargo run -p arcweave-xtask -- build-wasm
 cd ui && npm install && npm run dev
 ```
 
-The mesh generators (`mesh-vase`, `mesh-nonplanar-top`) also run in Studio: pick one and drop a closed `.stl` body into the **Body (STL)** card. The file is read locally and centred on the build plate.
+The mesh generators (`mesh-vase`, `mesh-nonplanar-top` with `lines` or `concentric` top skin) and the new `nonplanar-dome` generator (3D curved dome/bowl/lamp-shade shells) also run in Studio and SolidCraft.
 
 For self-hosting the static `ui/dist/` bundle on your own VPS (Docker + Nginx/Caddy) or deploying via GitHub Pages (`.github/workflows/pages.yml`), see [`deploy/vps/README.md`](deploy/vps/README.md). Configurable cross-project footer links (e.g. to sibling projects) live in [`ui/src/projects.ts`](ui/src/projects.ts).
 

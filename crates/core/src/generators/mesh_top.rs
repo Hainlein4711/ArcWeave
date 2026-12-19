@@ -9,8 +9,8 @@ use crate::collision::envelope_bottom_z;
 use crate::error::CoreError;
 use crate::generators::mesh_vase::{brim, brim_field, extrude, finding, layer_mark, placed_mesh};
 use crate::generators::nonplanar_vase::{
-    build_tool_table, empty_ir_with_tools, float_field, get_f64, get_u32, int_field,
-    plate_center,
+    build_tool_table, empty_ir_with_tools, enum_field, float_field, get_f64, get_str, get_u32,
+    int_field, plate_center,
 };
 use crate::geom2d::{self, GridField, Path, Pt, Region};
 use crate::mesh::TriMesh;
@@ -55,6 +55,7 @@ impl PathGenerator for MeshTopGenerator {
                 int_field("infill_percent", "Infill", "Shell", "Sparse infill density in percent (0 = hollow).", 0, 100, 15),
                 float_field("max_top_slope_deg", "Max. Non-Planar Slope", Some("deg"), "Non-Planar", "Steepest top surface printed non-planar. The head shape may lower it further.", 0.0, 60.0, 1.0, 30.0),
                 float_field("point_spacing_mm", "Point Spacing", Some("mm"), "Quality", "Sampling distance along non-planar paths.", 0.2, 3.0, 0.1, 0.5),
+                enum_field("top_pattern", "Top Skin Pattern", "Non-Planar", "Infill pattern for the non-planar top skin.", &["lines", "concentric"], "lines"),
                 brim_field(),
             ],
         }
@@ -88,6 +89,7 @@ impl PathGenerator for MeshTopGenerator {
         let top_layers = get_u32(p, "top_layers", 3, 1, 12)? as usize;
         let infill = get_u32(p, "infill_percent", 15, 0, 100)?;
         let max_slope = get_f64(p, "max_top_slope_deg", 30.0, 0.0, 80.0)?;
+        let top_pattern = get_str(p, "top_pattern", "lines");
         let spacing = get_f64(p, "point_spacing_mm", 0.5, 0.1, 5.0)?;
         let brim_width = get_f64(p, "brim_width_mm", 0.0, 0.0, 50.0)?;
 
@@ -279,10 +281,25 @@ impl PathGenerator for MeshTopGenerator {
                     }
                 }
                 let fill = geom2d::inset(&np_region, w * 0.5 + pitch * (walls as f64 - 0.5));
-                let angle = if j.is_multiple_of(2) { 45f64 } else { -45f64 }.to_radians();
-                for line in geom2d::hatch(&fill, pitch, angle, 0.0) {
-                    let path = drape(&line, spacing, &surface);
-                    out.nonplanar(&path, &grid, off, w, np_speed, fan_max, aux);
+                if top_pattern == "concentric" {
+                    for ring_idx in 0..512 {
+                        let ring_region = geom2d::inset(&fill, pitch * ring_idx as f64);
+                        if ring_region.is_empty() {
+                            break;
+                        }
+                        for c in ring_region.iter().flatten() {
+                            let mut ring = rotate_to_nearest(c, out.pos);
+                            ring.push(ring[0]);
+                            let path = drape(&ring, spacing, &surface);
+                            out.nonplanar(&path, &grid, off, w, np_speed, fan_max, aux);
+                        }
+                    }
+                } else {
+                    let angle = if j.is_multiple_of(2) { 45f64 } else { -45f64 }.to_radians();
+                    for line in geom2d::hatch(&fill, pitch, angle, 0.0) {
+                        let path = drape(&line, spacing, &surface);
+                        out.nonplanar(&path, &grid, off, w, np_speed, fan_max, aux);
+                    }
                 }
             }
         }

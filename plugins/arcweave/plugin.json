@@ -1,10 +1,16 @@
 {
   "id": "arcweave",
   "name": "ArcWeave",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Non-planar 3D printing toolpath generator, preflight diagnostics & 3D preview. Pair with ArcWeave Exporter for G-code/3MF export. Verify G-code before printing; use at your own risk.",
-  "updates": { "github": "Hainlein4711/arcweave-solidcraft" },
-  "capabilities": ["commands@0.2", "storage@0.1", "user-storage@0.1"],
+  "updates": {
+    "github": "Hainlein4711/arcweave-solidcraft"
+  },
+  "capabilities": [
+    "commands@0.2",
+    "storage@0.1",
+    "user-storage@0.1"
+  ],
   "$defs": {
     "generator": {
       "type": "string",
@@ -12,12 +18,34 @@
       "x-solidcraft-section": "Setup",
       "default": "nonplanar-vase",
       "oneOf": [
-        { "const": "nonplanar-vase", "title": "Non-Planar Vase (spiral sine wave)" },
-        { "const": "strand-wall", "title": "Strand Wall (open free-strand weave)" },
-        { "const": "hybrid-vessel", "title": "Hybrid Vessel (solid base -> free-strand crown)" },
-        { "const": "strand-calib", "title": "Strand Calibration (bridge & speed tower)" },
-        { "const": "mesh-vase", "title": "Mesh Spiral Vase (follow a CAD body)" },
-        { "const": "mesh-nonplanar-top", "title": "Mesh Non-Planar Top (solid CAD body, curved top layers)" }
+        {
+          "const": "nonplanar-vase",
+          "title": "Non-Planar Vase (spiral sine wave)"
+        },
+        {
+          "const": "nonplanar-dome",
+          "title": "Non-Planar Dome / Lamp Shade (3D curved shells)"
+        },
+        {
+          "const": "strand-wall",
+          "title": "Strand Wall (open free-strand weave)"
+        },
+        {
+          "const": "hybrid-vessel",
+          "title": "Hybrid Vessel (solid base -> free-strand crown)"
+        },
+        {
+          "const": "strand-calib",
+          "title": "Strand Calibration (bridge & speed tower)"
+        },
+        {
+          "const": "mesh-vase",
+          "title": "Mesh Spiral Vase (follow a CAD body)"
+        },
+        {
+          "const": "mesh-nonplanar-top",
+          "title": "Mesh Non-Planar Top (solid CAD body, curved top layers)"
+        }
       ],
       "description": "Selects the non-planar toolpath generator stored in the SolidCraft document."
     },
@@ -27,7 +55,13 @@
       "default": "",
       "x-solidcraft-section": "Geometry",
       "description": "Name of the closed body (e.g. Body1) whose outer surface the spiral wall follows. Read with model.mesh.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-vase",
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "mesh_tolerance_mm": {
       "type": "number",
@@ -37,7 +71,13 @@
       "maximum": 2,
       "unit": "mm",
       "description": "Chord tolerance for reading the body (0 = automatic). SolidCraft accepts at most 16384 triangles; raise this value if it refuses a large or very curved body.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-vase",
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "point_spacing_mm": {
       "type": "number",
@@ -47,7 +87,13 @@
       "maximum": 5,
       "unit": "mm",
       "description": "Target distance between path points along the wall.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-vase",
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "brim_width_mm": {
       "type": "number",
@@ -57,7 +103,13 @@
       "maximum": 20,
       "unit": "mm",
       "description": "Rings around the first layer for bed adhesion (0 = no brim). Printed outside-in at half speed.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-vase", "mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-vase",
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "wall_count": {
       "type": "integer",
@@ -66,7 +118,12 @@
       "minimum": 1,
       "maximum": 6,
       "description": "Perimeters per layer.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "top_layers": {
       "type": "integer",
@@ -75,7 +132,12 @@
       "minimum": 1,
       "maximum": 8,
       "description": "Solid skin layers under the top surface. Printed non-planar where the surface is shallow enough for the print head.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "infill_percent": {
       "type": "integer",
@@ -85,7 +147,12 @@
       "maximum": 100,
       "unit": "%",
       "description": "Sparse infill density inside the body.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "max_top_slope_deg": {
       "type": "number",
@@ -95,7 +162,12 @@
       "maximum": 60,
       "unit": "deg",
       "description": "Steepest top surface printed non-planar (0 = planar top). The head profile may lower it further; steeper areas get planar top layers.",
-      "x-solidcraft-visible-when": { "field": "generator", "in": ["mesh-nonplanar-top"] }
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "machine_preset": {
       "type": "string",
@@ -108,11 +180,26 @@
       "title": "Primary Material (Tool 0)",
       "default": "pla",
       "oneOf": [
-        { "const": "pla", "title": "PLA" },
-        { "const": "petg", "title": "PETG" },
-        { "const": "tpu", "title": "TPU" },
-        { "const": "abs", "title": "ABS" },
-        { "const": "asa", "title": "ASA" }
+        {
+          "const": "pla",
+          "title": "PLA"
+        },
+        {
+          "const": "petg",
+          "title": "PETG"
+        },
+        {
+          "const": "tpu",
+          "title": "TPU"
+        },
+        {
+          "const": "abs",
+          "title": "ABS"
+        },
+        {
+          "const": "asa",
+          "title": "ASA"
+        }
       ],
       "description": "Primary filament profile assigned to Tool 0 (temperatures, flow cap, cooling ramp)."
     },
@@ -121,12 +208,30 @@
       "title": "Secondary Material (Tool 1)",
       "default": "",
       "oneOf": [
-        { "const": "", "title": "None (single extruder)" },
-        { "const": "pla", "title": "PLA" },
-        { "const": "petg", "title": "PETG" },
-        { "const": "tpu", "title": "TPU" },
-        { "const": "abs", "title": "ABS" },
-        { "const": "asa", "title": "ASA" }
+        {
+          "const": "",
+          "title": "None (single extruder)"
+        },
+        {
+          "const": "pla",
+          "title": "PLA"
+        },
+        {
+          "const": "petg",
+          "title": "PETG"
+        },
+        {
+          "const": "tpu",
+          "title": "TPU"
+        },
+        {
+          "const": "abs",
+          "title": "ABS"
+        },
+        {
+          "const": "asa",
+          "title": "ASA"
+        }
       ],
       "description": "Optional filament for Tool 1 on multi-extruder profiles such as generic-dual-corexy."
     },
@@ -138,7 +243,11 @@
       "description": "When enabled and the open SolidCraft design has measurable bodies, derives height and radius from the combined bounding box.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "height_mm": {
@@ -151,8 +260,19 @@
       "description": "Total Z height of the generated non-planar print.",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
-          { "field": "use_design_dimensions", "eq": false }
+          {
+            "field": "generator",
+            "in": [
+              "nonplanar-vase",
+              "nonplanar-dome",
+              "strand-wall",
+              "hybrid-vessel"
+            ]
+          },
+          {
+            "field": "use_design_dimensions",
+            "eq": false
+          }
         ]
       }
     },
@@ -166,8 +286,19 @@
       "description": "Outer radius at the build plate (Z = 0).",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
-          { "field": "use_design_dimensions", "eq": false }
+          {
+            "field": "generator",
+            "in": [
+              "nonplanar-vase",
+              "nonplanar-dome",
+              "strand-wall",
+              "hybrid-vessel"
+            ]
+          },
+          {
+            "field": "use_design_dimensions",
+            "eq": false
+          }
         ]
       }
     },
@@ -181,8 +312,18 @@
       "description": "Outer radius at the top of the part.",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
-          { "field": "use_design_dimensions", "eq": false }
+          {
+            "field": "generator",
+            "in": [
+              "nonplanar-vase",
+              "strand-wall",
+              "hybrid-vessel"
+            ]
+          },
+          {
+            "field": "use_design_dimensions",
+            "eq": false
+          }
         ]
       }
     },
@@ -191,15 +332,31 @@
       "title": "Profile Shape",
       "default": "bulge",
       "oneOf": [
-        { "const": "cylinder", "title": "Cylinder (straight)" },
-        { "const": "taper", "title": "Taper (linear)" },
-        { "const": "bulge", "title": "Bulge (convex)" },
-        { "const": "hourglass", "title": "Hourglass (concave)" }
+        {
+          "const": "cylinder",
+          "title": "Cylinder (straight)"
+        },
+        {
+          "const": "taper",
+          "title": "Taper (linear)"
+        },
+        {
+          "const": "bulge",
+          "title": "Bulge (convex)"
+        },
+        {
+          "const": "hourglass",
+          "title": "Hourglass (concave)"
+        }
       ],
       "description": "Vertical radius interpolation curve from Base Radius to Top Radius.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "cross_section": {
@@ -207,16 +364,35 @@
       "title": "Cross Section Shape",
       "default": "circle",
       "oneOf": [
-        { "const": "circle", "title": "Circle" },
-        { "const": "squircle", "title": "Rounded Square (Squircle)" },
-        { "const": "polygon", "title": "Regular Polygon" },
-        { "const": "flower", "title": "Flower / Star Lobes" },
-        { "const": "oval", "title": "Oval" }
+        {
+          "const": "circle",
+          "title": "Circle"
+        },
+        {
+          "const": "squircle",
+          "title": "Rounded Square (Squircle)"
+        },
+        {
+          "const": "polygon",
+          "title": "Regular Polygon"
+        },
+        {
+          "const": "flower",
+          "title": "Flower / Star Lobes"
+        },
+        {
+          "const": "oval",
+          "title": "Oval"
+        }
       ],
       "description": "Horizontal base footprint preset (overridden if an SVG path or sketch outline is supplied).",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "section_lobes": {
@@ -228,8 +404,21 @@
       "description": "Corner or petal count used by polygon and flower cross sections.",
       "x-solidcraft-visible-when": {
         "all": [
-          { "field": "generator", "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"] },
-          { "field": "cross_section", "in": ["polygon", "flower"] }
+          {
+            "field": "generator",
+            "in": [
+              "nonplanar-vase",
+              "strand-wall",
+              "hybrid-vessel"
+            ]
+          },
+          {
+            "field": "cross_section",
+            "in": [
+              "polygon",
+              "flower"
+            ]
+          }
         ]
       }
     },
@@ -240,7 +429,11 @@
       "description": "Optional SVG path 'd' attribute (in mm) replacing the circular cross-section.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "sketch_name": {
@@ -250,7 +443,11 @@
       "description": "Reads an existing SolidCraft sketch outline (e.g. Sketch1) via sketch.inspect.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "nonplanar_start_z_mm": {
@@ -264,7 +461,10 @@
       "description": "Print a flat planar lower wall up to this Z height before ramping in 3D waves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase"
+        ]
       }
     },
     "wave_amplitude_mm": {
@@ -278,7 +478,11 @@
       "description": "Peak vertical Z-modulation amplitude along each helical turn. Checked against the nozzle head collision envelope.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "hybrid-vessel"
+        ]
       }
     },
     "wave_count": {
@@ -290,7 +494,11 @@
       "description": "Number of full sine-wave cycles per 360° turn.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "hybrid-vessel"
+        ]
       }
     },
     "twist_deg": {
@@ -303,7 +511,12 @@
       "description": "Cumulative angular rotation of waves or weave columns from bottom to top.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "flat_top_rim": {
@@ -313,7 +526,10 @@
       "description": "Smoothly flatten wave amplitude at the top rim (uncheck for a sculpted wavy top edge).",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase"
+        ]
       }
     },
     "transition_z_mm": {
@@ -327,7 +543,9 @@
       "description": "Z height where the closed lower wall transitions into an open free-strand lattice.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["hybrid-vessel"]
+        "in": [
+          "hybrid-vessel"
+        ]
       }
     },
     "top_rim_layers": {
@@ -339,7 +557,9 @@
       "description": "Closed reinforcing perimeter rings printed above the open lattice.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["hybrid-vessel"]
+        "in": [
+          "hybrid-vessel"
+        ]
       }
     },
     "segments_per_rev": {
@@ -351,7 +571,9 @@
       "description": "Angular discretization density per 360° revolution.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase"]
+        "in": [
+          "nonplanar-vase"
+        ]
       }
     },
     "rounds": {
@@ -364,7 +586,10 @@
       "description": "Number of interwoven free-strand wall passes per row.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["strand-wall", "hybrid-vessel"]
+        "in": [
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "fields_per_rev": {
@@ -376,7 +601,10 @@
       "description": "Number of lattice cells around the circumference.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["strand-wall", "hybrid-vessel"]
+        "in": [
+          "strand-wall",
+          "hybrid-vessel"
+        ]
       }
     },
     "layer_height_mm": {
@@ -390,7 +618,13 @@
       "description": "Nominal vertical layer pitch used for volumetric extrusion calculation.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "hybrid-vessel", "strand-calib", "mesh-nonplanar-top"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "hybrid-vessel",
+          "strand-calib",
+          "mesh-nonplanar-top"
+        ]
       }
     },
     "line_width_mm": {
@@ -413,7 +647,13 @@
       "description": "Nominal print feedrate before automatic volumetric flow capping and minimum layer-time slowdown.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel", "mesh-nonplanar-top"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "strand-wall",
+          "hybrid-vessel",
+          "mesh-nonplanar-top"
+        ]
       }
     },
     "bottom_layers": {
@@ -425,15 +665,140 @@
       "description": "Planar base rings printed before transitioning into non-planar waves or free-strand weaves.",
       "x-solidcraft-visible-when": {
         "field": "generator",
-        "in": ["nonplanar-vase", "mesh-vase", "strand-wall", "hybrid-vessel", "mesh-nonplanar-top"]
+        "in": [
+          "nonplanar-vase",
+          "mesh-vase",
+          "strand-wall",
+          "hybrid-vessel",
+          "mesh-nonplanar-top"
+        ]
+      }
+    },
+    "dome_shape": {
+      "type": "string",
+      "title": "Dome Profile",
+      "default": "spherical",
+      "oneOf": [
+        {
+          "const": "spherical",
+          "title": "Spherical"
+        },
+        {
+          "const": "parabolic",
+          "title": "Parabolic"
+        },
+        {
+          "const": "catenary",
+          "title": "Catenary"
+        }
+      ],
+      "description": "Curvature profile from base to apex.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "nonplanar-dome"
+        ]
+      }
+    },
+    "top_hole_radius_mm": {
+      "type": "number",
+      "title": "Top Opening Radius",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 120,
+      "unit": "mm",
+      "description": "Optional top aperture radius (e.g. 20 mm for E27 lamp shade; 0 = closed dome).",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "nonplanar-dome"
+        ]
+      }
+    },
+    "ripple_amplitude_mm": {
+      "type": "number",
+      "title": "Ripple Amplitude",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 6,
+      "unit": "mm",
+      "description": "Optional sinusoidal Z ripple amplitude along the dome shell.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "nonplanar-dome"
+        ]
+      }
+    },
+    "ripple_count": {
+      "type": "integer",
+      "title": "Ripple Lobes",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 24,
+      "description": "Number of radial ripple waves around the circumference.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "nonplanar-dome"
+        ]
+      }
+    },
+    "wall_layers": {
+      "type": "integer",
+      "title": "Shell Layers",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 6,
+      "description": "Number of stacked non-planar dome shells.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "nonplanar-dome"
+        ]
+      }
+    },
+    "top_pattern": {
+      "type": "string",
+      "title": "Top Skin Pattern",
+      "default": "lines",
+      "oneOf": [
+        {
+          "const": "lines",
+          "title": "Parallel 45° lines"
+        },
+        {
+          "const": "concentric",
+          "title": "Concentric contour rings"
+        }
+      ],
+      "description": "Infill pattern for the non-planar top skin.",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-nonplanar-top"
+        ]
       }
     }
   },
   "runtime": {
     "module": "arcweave.wasm",
     "data_format": 1,
-    "commands": ["inspect.measure", "sketch.inspect", "model.mesh", "storage.get", "storage.set", "note.list", "note.add", "note.update",
-      "document.inspect", "timeline.delete", "sketch.create3d", "sketch.brush_3d", "sketch.finish"],
+    "commands": [
+      "inspect.measure",
+      "sketch.inspect",
+      "model.mesh",
+      "storage.get",
+      "storage.set",
+      "note.list",
+      "note.add",
+      "note.update",
+      "document.inspect",
+      "timeline.delete",
+      "sketch.create3d",
+      "sketch.brush_3d",
+      "sketch.finish"
+    ],
     "entries": [
       {
         "name": "configure",
@@ -445,44 +810,137 @@
           "x-solidcraft-icon": "icons/arcweave.svg",
           "additionalProperties": false,
           "properties": {
-            "generator": { "$ref": "#/$defs/generator" },
-            "mesh_body": { "$ref": "#/$defs/mesh_body" },
-            "mesh_tolerance_mm": { "$ref": "#/$defs/mesh_tolerance_mm" },
-            "point_spacing_mm": { "$ref": "#/$defs/point_spacing_mm" },
-            "brim_width_mm": { "$ref": "#/$defs/brim_width_mm" },
-            "wall_count": { "$ref": "#/$defs/wall_count" },
-            "top_layers": { "$ref": "#/$defs/top_layers" },
-            "infill_percent": { "$ref": "#/$defs/infill_percent" },
-            "max_top_slope_deg": { "$ref": "#/$defs/max_top_slope_deg" },
-            "machine_preset": { "$ref": "#/$defs/machine_preset" },
-            "material_preset": { "$ref": "#/$defs/material_preset" },
-            "secondary_material_preset": { "$ref": "#/$defs/secondary_material_preset" },
-            "use_design_dimensions": { "$ref": "#/$defs/use_design_dimensions" },
-            "height_mm": { "$ref": "#/$defs/height_mm" },
-            "base_radius_mm": { "$ref": "#/$defs/base_radius_mm" },
-            "top_radius_mm": { "$ref": "#/$defs/top_radius_mm" },
-            "profile_shape": { "$ref": "#/$defs/profile_shape" },
-            "cross_section": { "$ref": "#/$defs/cross_section" },
-            "section_lobes": { "$ref": "#/$defs/section_lobes" },
-            "svg_outline": { "$ref": "#/$defs/svg_outline" },
-            "sketch_name": { "$ref": "#/$defs/sketch_name" },
-            "nonplanar_start_z_mm": { "$ref": "#/$defs/nonplanar_start_z_mm" },
-            "wave_amplitude_mm": { "$ref": "#/$defs/wave_amplitude_mm" },
-            "wave_count": { "$ref": "#/$defs/wave_count" },
-            "twist_deg": { "$ref": "#/$defs/twist_deg" },
-            "flat_top_rim": { "$ref": "#/$defs/flat_top_rim" },
-            "segments_per_rev": { "$ref": "#/$defs/segments_per_rev" },
-            "transition_z_mm": { "$ref": "#/$defs/transition_z_mm" },
-            "top_rim_layers": { "$ref": "#/$defs/top_rim_layers" },
-            "rounds": { "$ref": "#/$defs/rounds" },
-            "fields_per_rev": { "$ref": "#/$defs/fields_per_rev" },
-            "layer_height_mm": { "$ref": "#/$defs/layer_height_mm" },
-            "line_width_mm": { "$ref": "#/$defs/line_width_mm" },
-            "speed_mm_s": { "$ref": "#/$defs/speed_mm_s" },
-            "bottom_layers": { "$ref": "#/$defs/bottom_layers" }
+            "generator": {
+              "$ref": "#/$defs/generator"
+            },
+            "mesh_body": {
+              "$ref": "#/$defs/mesh_body"
+            },
+            "mesh_tolerance_mm": {
+              "$ref": "#/$defs/mesh_tolerance_mm"
+            },
+            "point_spacing_mm": {
+              "$ref": "#/$defs/point_spacing_mm"
+            },
+            "brim_width_mm": {
+              "$ref": "#/$defs/brim_width_mm"
+            },
+            "wall_count": {
+              "$ref": "#/$defs/wall_count"
+            },
+            "top_layers": {
+              "$ref": "#/$defs/top_layers"
+            },
+            "infill_percent": {
+              "$ref": "#/$defs/infill_percent"
+            },
+            "max_top_slope_deg": {
+              "$ref": "#/$defs/max_top_slope_deg"
+            },
+            "machine_preset": {
+              "$ref": "#/$defs/machine_preset"
+            },
+            "material_preset": {
+              "$ref": "#/$defs/material_preset"
+            },
+            "secondary_material_preset": {
+              "$ref": "#/$defs/secondary_material_preset"
+            },
+            "use_design_dimensions": {
+              "$ref": "#/$defs/use_design_dimensions"
+            },
+            "height_mm": {
+              "$ref": "#/$defs/height_mm"
+            },
+            "base_radius_mm": {
+              "$ref": "#/$defs/base_radius_mm"
+            },
+            "top_radius_mm": {
+              "$ref": "#/$defs/top_radius_mm"
+            },
+            "profile_shape": {
+              "$ref": "#/$defs/profile_shape"
+            },
+            "cross_section": {
+              "$ref": "#/$defs/cross_section"
+            },
+            "section_lobes": {
+              "$ref": "#/$defs/section_lobes"
+            },
+            "svg_outline": {
+              "$ref": "#/$defs/svg_outline"
+            },
+            "sketch_name": {
+              "$ref": "#/$defs/sketch_name"
+            },
+            "nonplanar_start_z_mm": {
+              "$ref": "#/$defs/nonplanar_start_z_mm"
+            },
+            "wave_amplitude_mm": {
+              "$ref": "#/$defs/wave_amplitude_mm"
+            },
+            "wave_count": {
+              "$ref": "#/$defs/wave_count"
+            },
+            "twist_deg": {
+              "$ref": "#/$defs/twist_deg"
+            },
+            "flat_top_rim": {
+              "$ref": "#/$defs/flat_top_rim"
+            },
+            "segments_per_rev": {
+              "$ref": "#/$defs/segments_per_rev"
+            },
+            "transition_z_mm": {
+              "$ref": "#/$defs/transition_z_mm"
+            },
+            "top_rim_layers": {
+              "$ref": "#/$defs/top_rim_layers"
+            },
+            "rounds": {
+              "$ref": "#/$defs/rounds"
+            },
+            "fields_per_rev": {
+              "$ref": "#/$defs/fields_per_rev"
+            },
+            "layer_height_mm": {
+              "$ref": "#/$defs/layer_height_mm"
+            },
+            "line_width_mm": {
+              "$ref": "#/$defs/line_width_mm"
+            },
+            "speed_mm_s": {
+              "$ref": "#/$defs/speed_mm_s"
+            },
+            "bottom_layers": {
+              "$ref": "#/$defs/bottom_layers"
+            },
+            "dome_shape": {
+              "$ref": "#/$defs/dome_shape"
+            },
+            "top_hole_radius_mm": {
+              "$ref": "#/$defs/top_hole_radius_mm"
+            },
+            "ripple_amplitude_mm": {
+              "$ref": "#/$defs/ripple_amplitude_mm"
+            },
+            "ripple_count": {
+              "$ref": "#/$defs/ripple_count"
+            },
+            "wall_layers": {
+              "$ref": "#/$defs/wall_layers"
+            },
+            "top_pattern": {
+              "$ref": "#/$defs/top_pattern"
+            }
           }
         },
-        "slots": [{ "kind": "ribbon", "name": "Model" }]
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Model"
+          }
+        ]
       },
       {
         "name": "diagnostics",
@@ -492,7 +950,12 @@
           "x-solidcraft-icon": "icons/arcweave.svg",
           "properties": {}
         },
-        "slots": [{ "kind": "ribbon", "name": "Inspect" }]
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Inspect"
+          }
+        ]
       },
       {
         "name": "preview",
@@ -547,7 +1010,12 @@
             }
           }
         },
-        "slots": [{ "kind": "ribbon", "name": "Inspect" }]
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Inspect"
+          }
+        ]
       },
       {
         "name": "save-machine-profile",
@@ -557,7 +1025,9 @@
           "x-solidcraft-field-order": "declared",
           "x-solidcraft-icon": "icons/arcweave.svg",
           "additionalProperties": false,
-          "required": ["profile_json"],
+          "required": [
+            "profile_json"
+          ],
           "properties": {
             "profile_json": {
               "type": "string",
@@ -572,7 +1042,11 @@
       {
         "label": "ArcWeave",
         "icon": "icons/arcweave.svg",
-        "entries": ["configure", "preview", "diagnostics"]
+        "entries": [
+          "configure",
+          "preview",
+          "diagnostics"
+        ]
       }
     ],
     "limits": {
