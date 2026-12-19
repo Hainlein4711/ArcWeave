@@ -31,10 +31,10 @@ ArcWeave is designed from the ground up as a **clean-room**, **printer-independe
 
 Rendered directly from ArcWeave's `ToolpathIR` (`cargo run -p arcweave-xtask -- build-examples`), colored by relative volumetric flow rate:
 
-| Non-Planar Wave Vase (`nonplanar-vase`) | Free-Strand Woven Lattice (`strand-wall`) |
-| --- | --- |
-| ![ArcWeave Non-Planar Wave Vase preview](examples/preview/demo-wave-vase.png) | ![ArcWeave Free-Strand Woven Wall preview](examples/preview/demo-strand-wall.png) |
-| Continuous spiral wave modulation ([`.sc`](examples/solidcraft/demo-wave-vase.sc) · [`.glb`](examples/preview/demo-wave-vase.glb) · [`spec`](examples/specs/nonplanar-vase.json)) | Open interwoven airborne lattice over planar base ([`.sc` preview](examples/solidcraft/demo-strand-wall-preview.sc) · [`.glb`](examples/preview/demo-strand-wall.glb) · [`spec`](examples/specs/strand-wall.json)) |
+| Non-Planar Wave Vase (`nonplanar-vase`) | Free-Strand Woven Lattice (`strand-wall`) | Non-Planar Dome (`nonplanar-dome`) |
+| --- | --- | --- |
+| ![ArcWeave Non-Planar Wave Vase preview](examples/preview/demo-wave-vase.png) | ![ArcWeave Free-Strand Woven Wall preview](examples/preview/demo-strand-wall.png) | ![ArcWeave Non-Planar Dome preview](examples/preview/demo-nonplanar-dome.png) |
+| Continuous spiral wave modulation ([`.sc`](examples/solidcraft/demo-wave-vase.sc) · [`.glb`](examples/preview/demo-wave-vase.glb) · [`spec`](examples/specs/nonplanar-vase.json)) | Open interwoven airborne lattice over planar base ([`.sc` preview](examples/solidcraft/demo-strand-wall-preview.sc) · [`.glb`](examples/preview/demo-strand-wall.glb) · [`spec`](examples/specs/strand-wall.json)) | Curved dome/lamp-shade shells with ripples ([`.glb`](examples/preview/demo-nonplanar-dome.glb) · [`spec`](examples/specs/nonplanar-dome.json)) |
 
 ---
 

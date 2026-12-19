@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "project_name": "ArcWeave Demo Non-Planar Dome",
+  "generator_id": "nonplanar-dome",
+  "params": {
+    "base_radius_mm": 40.0,
+    "bottom_layers": 1,
+    "dome_shape": "spherical",
+    "height_mm": 35.0,
+    "layer_height_mm": 0.45,
+    "line_width_mm": 0.65,
+    "ripple_amplitude_mm": 1.0,
+    "ripple_count": 8,
+    "segments_per_rev": 48,
+    "speed_mm_s": 32.0,
+    "top_hole_radius_mm": 12.0,
+    "wall_layers": 2
+  },
+  "machine_profile_id": "generic-klipper",
+  "tool_assignments": [
+    {
+      "tool_id": 0,
+      "material_profile_id": "pla",
+      "temp_offset_c": 0.0,
+      "flow_multiplier": 1.0
+    }
+  ],
+  "output_target": "gcode3mf",
+  "safety": {
+    "collision_check": true,
+    "auto_layer_time_slowdown": true,
+    "auto_flow_throttle": true,
+    "max_segments_limit": 250000
+  }
+}

@@ -305,6 +305,27 @@ fn build_examples() -> Result<(), String> {
         ],
     );
 
+    let dome_spec = make_demo_spec(
+        "ArcWeave Demo Non-Planar Dome",
+        "nonplanar-dome",
+        &machine.id,
+        &material.id,
+        &[
+            ("base_radius_mm", json!(40.0)),
+            ("height_mm", json!(35.0)),
+            ("dome_shape", json!("spherical")),
+            ("top_hole_radius_mm", json!(12.0)),
+            ("ripple_amplitude_mm", json!(1.0)),
+            ("ripple_count", json!(8)),
+            ("wall_layers", json!(2)),
+            ("segments_per_rev", json!(48)),
+            ("layer_height_mm", json!(0.45)),
+            ("line_width_mm", json!(0.65)),
+            ("speed_mm_s", json!(32.0)),
+            ("bottom_layers", json!(1)),
+        ],
+    );
+
     let mesh_opts = MeshExportOptions { radial_sides: 4 };
     let vase_render_opts = render::RenderOptions {
         width: 960,
@@ -318,6 +339,13 @@ fn build_examples() -> Result<(), String> {
         height: 720,
         azimuth_deg: 32.0,
         elevation_deg: 16.0,
+        radial_sides: 8,
+    };
+    let dome_render_opts = render::RenderOptions {
+        width: 960,
+        height: 720,
+        azimuth_deg: 35.0,
+        elevation_deg: 22.0,
         radial_sides: 8,
     };
 
@@ -346,6 +374,19 @@ fn build_examples() -> Result<(), String> {
             stl_out: &wall_stl_path,
             glb_out: &preview_dir.join("demo-strand-wall.glb"),
             png_out: &preview_dir.join("demo-strand-wall.png"),
+        },
+    )?;
+    write_demo_assets(
+        &dome_spec,
+        &machine,
+        std::slice::from_ref(&material),
+        &mesh_opts,
+        &dome_render_opts,
+        &DemoOutputPaths {
+            spec_out: &specs_dir.join("nonplanar-dome.json"),
+            stl_out: &preview_dir.join("demo-nonplanar-dome.stl"),
+            glb_out: &preview_dir.join("demo-nonplanar-dome.glb"),
+            png_out: &preview_dir.join("demo-nonplanar-dome.png"),
         },
     )?;
 
