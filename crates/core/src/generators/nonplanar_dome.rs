@@ -292,7 +292,7 @@ mod tests {
                 output_target: OutputTarget::Gcode,
                 safety: SafetyOptions::default(),
             };
-            let ir = run_pipeline(&spec, &machine, &[mat.clone()]).unwrap();
+            let ir = run_pipeline(&spec, &machine, std::slice::from_ref(&mat)).unwrap();
             let errs: Vec<_> = ir
                 .diagnostics
                 .findings
