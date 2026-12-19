@@ -4,6 +4,12 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-19
+
+### Changed
+- SolidCraft plugin `arcweave`: the replies of `configure`, `diagnostics` and `preview` carry `next_step` (`plugin`, `url`, `message`) naming the companion plugin ArcWeave Exporter, so scripts and agents that never see the log learn that G-code and 3MF export need it. `diagnostics` now writes the same hint to the log, as `configure` and `preview` already did.
+- Version 0.4.1 for the workspace crates and both SolidCraft plugins; `arcweave-export` has no functional change.
+
 ## [0.3.1] - 2026-12-16
 
 ### Changed

@@ -1,7 +1,7 @@
 {
   "id": "arcweave",
   "name": "ArcWeave",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Non-planar 3D printing toolpath generator, preflight diagnostics & 3D preview. Pair with ArcWeave Exporter for G-code/3MF export. Verify G-code before printing; use at your own risk.",
   "updates": {
     "github": "Hainlein4711/arcweave-solidcraft"

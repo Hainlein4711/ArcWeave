@@ -10,7 +10,7 @@ use arcweave_solidcraft_common::preview::{
 use arcweave_solidcraft_common::{
     is_mesh_generator, PluginParams, attach_body_mesh, build_spec_and_profiles, encode_spec_note,
     mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
-    parse_spec_from_notes_json, run_diagnostics,
+    parse_spec_from_notes_json, run_diagnostics, with_next_step, EXPORTER_HINT, EXPORTER_URL,
 };
 use craft::plugin::types::{FieldFailure, PluginError};
 use craft::plugin::{commands, control, log, user_storage};
@@ -100,7 +100,13 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
     );
     control::progress(1.0, "Done");
 
-    serde_json::to_string(&payload).map_err(|e| invalid_input("reply", e))
+    reply_with_next_step(serde_json::to_value(&payload))
+}
+
+/// The reply as JSON text with `next_step` naming ArcWeave Exporter.
+fn reply_with_next_step(value: serde_json::Result<Value>) -> Result<String, PluginError> {
+    let value = value.map_err(|e| invalid_input("reply", e))?;
+    Ok(with_next_step(value).to_string())
 }
 
 fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
@@ -137,7 +143,11 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
     let payload = run_diagnostics(&spec, &machine, &materials, derived)
         .map_err(|e| invalid_input("params", e))?;
 
-    serde_json::to_string(&payload).map_err(|e| invalid_input("reply", e))
+    log::log(
+        log::Level::Info,
+        &format!("ArcWeave diagnostics done. {EXPORTER_HINT} {EXPORTER_URL}"),
+    );
+    reply_with_next_step(serde_json::to_value(&payload))
 }
 
 fn handle_save_machine_profile(raw_params: &str) -> Result<String, PluginError> {
@@ -250,7 +260,7 @@ fn handle_preview(raw_params: &str) -> Result<String, PluginError> {
         ),
     );
     control::progress(1.0, "Done");
-    Ok(json!({
+    Ok(with_next_step(json!({
         "generator_id": spec.generator_id,
         "sketch": PREVIEW_SKETCH_NAME,
         "removed": removed,
@@ -263,7 +273,7 @@ fn handle_preview(raw_params: &str) -> Result<String, PluginError> {
         "source_strokes": plan.source_strokes,
         "offset_mm": plan.offset_mm,
         "preflight_ok": ir.diagnostics.ok,
-    })
+    }))
     .to_string())
 }
 

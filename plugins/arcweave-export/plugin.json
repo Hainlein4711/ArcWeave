@@ -1,7 +1,7 @@
 {
   "id": "arcweave-export",
   "name": "ArcWeave Exporter",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Export non-planar G-code, .gcode.3mf, strand STL & flow-heatmap GLB. Pair with ArcWeave to configure, check & preview toolpaths. Verify G-code before printing; use at your own risk.",
   "updates": {
     "github": "Hainlein4711/arcweave-export-solidcraft"

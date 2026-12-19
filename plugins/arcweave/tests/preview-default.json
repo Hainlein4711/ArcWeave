@@ -9,7 +9,11 @@
         "generator_id": "nonplanar-vase",
         "sketch": "ArcWeave Preview",
         "removed": 0,
-        "preflight_ok": true
+        "preflight_ok": true,
+        "next_step": {
+          "plugin": "arcweave-export",
+          "url": "https://workshop.solidcraft.io/plugin/hainlein/arcweave-export"
+        }
       }
     }
   }

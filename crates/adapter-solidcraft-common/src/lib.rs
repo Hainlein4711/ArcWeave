@@ -458,6 +458,24 @@ pub fn build_spec_and_profiles(
     Ok((spec, machine, materials, derived_from_design))
 }
 
+/// The companion plugin that writes G-code and 3MF from what ArcWeave configures.
+pub const EXPORTER_PLUGIN: &str = "arcweave-export";
+pub const EXPORTER_URL: &str = "https://workshop.solidcraft.io/plugin/hainlein/arcweave-export";
+/// Shown in the log and given to scripts and agents in each reply's `next_step`.
+pub const EXPORTER_HINT: &str = "Next: File › Export › ArcWeave Non-Planar G-code / 3MF. This needs the companion plugin ArcWeave Exporter from the SolidCraft Workshop.";
+
+/// Adds `next_step` to a reply object, so a script or an agent that never sees the log still
+/// learns that G-code export needs ArcWeave Exporter. Anything but an object is left as it is.
+pub fn with_next_step(mut reply: Value) -> Value {
+    if let Some(object) = reply.as_object_mut() {
+        object.insert(
+            "next_step".into(),
+            json!({ "plugin": EXPORTER_PLUGIN, "url": EXPORTER_URL, "message": EXPORTER_HINT }),
+        );
+    }
+    reply
+}
+
 /// Runs the ArcWeave pipeline and produces a compact diagnostic summary payload.
 pub fn run_diagnostics(
     spec: &ProjectSpec,
@@ -650,6 +668,24 @@ pub enum ExportFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replies_name_the_exporter_as_next_step() {
+        let reply = with_next_step(json!({"ok": true}));
+        assert_eq!(reply["ok"], json!(true));
+        assert_eq!(reply["next_step"]["plugin"], json!("arcweave-export"));
+        assert_eq!(
+            reply["next_step"]["url"],
+            json!("https://workshop.solidcraft.io/plugin/hainlein/arcweave-export")
+        );
+        assert!(
+            reply["next_step"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("ArcWeave Exporter"))
+        );
+        // A reply that is not an object is left as it is.
+        assert_eq!(with_next_step(json!([1])), json!([1]));
+    }
 
     #[test]
     fn parses_empty_and_populated_inspect_measure() {

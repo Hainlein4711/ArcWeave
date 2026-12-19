@@ -4,7 +4,7 @@
     "height_mm": 10,
     "base_radius_mm": 18,
     "top_radius_mm": 20,
-    "wave_amplitude_mm": 1.0,
+    "wave_amplitude_mm": 1,
     "wave_count": 4,
     "bottom_layers": 0,
     "segments_per_rev": 32
@@ -13,7 +13,11 @@
     "reply": {
       "result": {
         "ok": true,
-        "generator_id": "nonplanar-vase"
+        "generator_id": "nonplanar-vase",
+        "next_step": {
+          "plugin": "arcweave-export",
+          "url": "https://workshop.solidcraft.io/plugin/hainlein/arcweave-export"
+        }
       }
     }
   }
