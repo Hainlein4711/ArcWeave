@@ -4,6 +4,12 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-20
+
+### Changed
+- SolidCraft plugin `arcweave`: `save-machine-profile` now sits in the ArcWeave ribbon drop-down as **Save machine profile** instead of taking a button of its own labelled with its raw name, which also leaves room in the Model tab's Plugins group for other plugins' buttons.
+- Version 0.4.2 for the workspace crates and both SolidCraft plugins; `arcweave-export` has no functional change.
+
 ## [0.4.1] - 2026-12-19
 
 ### Changed

@@ -184,7 +184,7 @@ ArcWeave verzichtet bewusst auf fest verdrahtete Markenprofile. So übernimmst d
    ```
    *(Funktioniert sowohl mit `.gcode` als auch mit `.gcode.3mf`.)*
 2. **In SolidCraft speichern:**  
-   Öffne den Eintrag `save-machine-profile` des Plugins **ArcWeave** und füge den vollständigen JSON-Inhalt aus `machine.json` in das Feld `profile_json` ein. Das Profil wird dauerhaft im SolidCraft-Benutzerspeicher gesichert.
+   Öffne im Model-Tab das Drop-down **ArcWeave › Save machine profile** (`arcweave.save-machine-profile`) und füge den vollständigen JSON-Inhalt aus `machine.json` in das Feld `profile_json` ein. Das Profil wird dauerhaft im SolidCraft-Benutzerspeicher gesichert.
 3. **Verwenden:**  
    Trage in `arcweave.configure` bei `machine_preset` exakt die `id` aus deiner `machine.json` ein. *(Hinweis: `arcweave-export` nutzt aktuell die vier eingebauten Presets im Dropdown; für individuelle Profile empfiehlt sich der Export über `arcweave-cli generate` mit `--machine machine.json`.)*
 
