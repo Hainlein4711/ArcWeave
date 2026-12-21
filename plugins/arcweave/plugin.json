@@ -933,7 +933,8 @@
             "top_pattern": {
               "$ref": "#/$defs/top_pattern"
             }
-          }
+          },
+          "x-solidcraft-submit-label": "Save ArcWeave Setup"
         },
         "slots": [
           {
@@ -948,7 +949,8 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/arcweave.svg",
-          "properties": {}
+          "properties": {},
+          "x-solidcraft-submit-label": "Run Preflight Checks"
         },
         "slots": [
           {
@@ -1008,7 +1010,9 @@
               "default": false,
               "description": "Delete the ArcWeave Preview sketch without drawing a new one."
             }
-          }
+          },
+          "x-solidcraft-submit-label": "Preview Toolpath",
+          "x-solidcraft-sections": "collapsible"
         },
         "slots": [
           {
@@ -1035,7 +1039,8 @@
               "title": "MachineProfile JSON",
               "description": "Complete MachineProfile JSON (for example exported via 'arcweave-cli import-profile') to persist in SolidCraft user storage (48 KiB max)."
             }
-          }
+          },
+          "x-solidcraft-submit-label": "Save Machine Profile"
         }
       }
     ],
