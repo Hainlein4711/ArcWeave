@@ -4,6 +4,11 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-21
+
+### Changed
+- Refreshed SolidCraft Workshop listings, cover cards, and README requirements for `arcweave` and `arcweave-export` (no functional change).
+
 ## [0.4.2] - 2026-12-20
 
 ### Changed
