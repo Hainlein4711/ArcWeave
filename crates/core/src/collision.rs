@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::model::HeadEnvelope;
+use crate::model::{HeadEnvelope, Segment, SegmentKind};
 
 /// Sparse 2D heightfield over XY storing the highest printed Z coordinate per cell.
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ impl HeightField {
         let dy = end[1] - start[1];
         let len_xy = (dx * dx + dy * dy).sqrt();
         let steps = ((len_xy / (self.cell_size_mm * 0.5)).ceil() as usize).max(1);
-        let radius_cells = ((width_mm * 0.5) / self.cell_size_mm).floor() as i32;
+        let radius_cells = self.radius_cells(width_mm);
 
         for i in 0..=steps {
             let t = i as f64 / steps as f64;
@@ -78,19 +78,7 @@ impl HeightField {
             return f64::INFINITY;
         }
 
-        let max_radius = match envelope {
-            HeadEnvelope::ConeCylinder {
-                nozzle_tip_radius_mm,
-                carriage_radius_mm,
-                ..
-            } => nozzle_tip_radius_mm.max(*carriage_radius_mm),
-            HeadEnvelope::LayeredPolygon { slices } => slices
-                .iter()
-                .flat_map(|s| s.polygon_xy_mm.iter())
-                .map(|p| (p[0] * p[0] + p[1] * p[1]).sqrt())
-                .fold(0.0_f64, f64::max),
-        };
-
+        let max_radius = envelope_reach_mm(envelope);
         let search_cells = (max_radius / self.cell_size_mm).ceil() as i32 + 1;
         let (cx, cy) = self.key(x, y);
         let mut min_clearance = f64::INFINITY;
@@ -132,15 +120,7 @@ impl HeightField {
         let rel_y = cell_y - y;
         let dist_xy = (rel_x * rel_x + rel_y * rel_y).sqrt();
 
-        // Ignore the immediate active nozzle zone + grid quantization radius.
-        let tip_guard = match envelope {
-            HeadEnvelope::ConeCylinder {
-                nozzle_tip_radius_mm,
-                ..
-            } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
-            HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 1.5,
-        };
-        if dist_xy <= tip_guard {
+        if dist_xy <= self.tip_guard_mm(envelope) {
             return f64::INFINITY;
         }
 
@@ -148,6 +128,144 @@ impl HeightField {
             Some(envelope_z) => (z + envelope_z) - mat_z,
             None => f64::INFINITY,
         }
+    }
+
+    /// Radius around the nozzle that is not checked: the immediate active nozzle zone + grid
+    /// quantization radius.
+    fn tip_guard_mm(&self, envelope: &HeadEnvelope) -> f64 {
+        match envelope {
+            HeadEnvelope::ConeCylinder {
+                nozzle_tip_radius_mm,
+                ..
+            } => nozzle_tip_radius_mm + self.cell_size_mm * 0.75,
+            HeadEnvelope::LayeredPolygon { .. } => self.cell_size_mm * 1.5,
+        }
+    }
+
+    /// Same clearance as [`Self::evaluate_head_clearance`], outside the same nozzle zone, but
+    /// measured along the real centrelines of `printed`, the toolpath so far.
+    ///
+    /// The grid treats the highest material of a cell as if it sat at the cell centre, which is
+    /// up to 0.7 cells off. Next to a sloped strand that can report a collision where there is
+    /// none, or miss one.
+    ///
+    /// `printed_top[i]` is the highest Z extruded up to and including `printed[i]`. Returns `None`,
+    /// so the grid result stands, for beads the grid widens over several cells and once `budget`
+    /// (segments and samples left to look at) is used up.
+    pub fn exact_head_clearance(
+        &self,
+        printed: &[Segment],
+        printed_top: &[f64],
+        [x, y, z]: [f64; 3],
+        envelope: &HeadEnvelope,
+        budget: &mut usize,
+    ) -> Option<f64> {
+        let guard = self.tip_guard_mm(envelope);
+        let reach = envelope_reach_mm(envelope);
+        let mut min_clearance = f64::INFINITY;
+        let mut end_idx = printed.iter().rposition(is_move);
+        while let Some(idx) = end_idx {
+            // Nothing up to here reaches above the nozzle tip.
+            if printed_top[idx] <= z + IGNORE_ABOVE_TIP_MM {
+                break;
+            }
+            *budget = budget.checked_sub(1)?;
+            let start_idx = printed[..idx].iter().rposition(is_move);
+            end_idx = start_idx;
+            let seg = &printed[idx];
+            let a = start_idx.map_or([0.0; 3], |i| printed[i].end_mm);
+            let b = seg.end_mm;
+            if seg.kind != SegmentKind::Extrude
+                || a[2].max(b[2]) <= z + IGNORE_ABOVE_TIP_MM
+                || a[0].min(b[0]) > x + reach
+                || a[0].max(b[0]) < x - reach
+                || a[1].min(b[1]) > y + reach
+                || a[1].max(b[1]) < y - reach
+            {
+                continue;
+            }
+            if self.radius_cells(seg.width_mm.unwrap_or(0.0)) > 0 {
+                return None;
+            }
+            // Skip segments that cannot come closer than what was already found.
+            let nearest_mm = distance_to_segment_xy([x, y], a, b).max(guard);
+            if z + envelope_floor_z(nearest_mm, envelope) - a[2].max(b[2]) >= min_clearance {
+                continue;
+            }
+            let len_xy = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+            let steps = ((len_xy / EXACT_STEP_MM).ceil() as usize).max(1);
+            *budget = budget.checked_sub(steps)?;
+            for i in 0..=steps {
+                let t = i as f64 / steps as f64;
+                let mat_z = a[2] + (b[2] - a[2]) * t;
+                let rel_x = a[0] + (b[0] - a[0]) * t - x;
+                let rel_y = a[1] + (b[1] - a[1]) * t - y;
+                let dist_xy = (rel_x * rel_x + rel_y * rel_y).sqrt();
+                if mat_z <= z + IGNORE_ABOVE_TIP_MM || dist_xy <= guard {
+                    continue;
+                }
+                if let Some(envelope_z) = envelope_bottom_z(rel_x, rel_y, dist_xy, envelope) {
+                    min_clearance = min_clearance.min(z + envelope_z - mat_z);
+                }
+            }
+        }
+        Some(min_clearance)
+    }
+
+    /// Cells a bead covers on each side of its centreline cell.
+    fn radius_cells(&self, width_mm: f64) -> i32 {
+        ((width_mm * 0.5) / self.cell_size_mm).floor() as i32
+    }
+}
+
+/// True for segments that move the head, unlike layer marks and tool changes.
+fn is_move(seg: &Segment) -> bool {
+    !matches!(seg.kind, SegmentKind::LayerMark | SegmentKind::ToolChange)
+}
+
+/// Horizontal distance from `p` to the segment `a`-`b`.
+fn distance_to_segment_xy(p: [f64; 2], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len_sq = dx * dx + dy * dy;
+    let t = if len_sq > 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    ((a[0] + dx * t - p[0]).powi(2) + (a[1] + dy * t - p[1]).powi(2)).sqrt()
+}
+
+/// Lowest height above the tip that any part of the head has at `dist_xy` or farther out.
+fn envelope_floor_z(dist_xy: f64, envelope: &HeadEnvelope) -> f64 {
+    match envelope {
+        // The cone only rises outwards, so its height at this distance is the lowest.
+        HeadEnvelope::ConeCylinder { .. } => {
+            envelope_bottom_z(dist_xy, 0.0, dist_xy, envelope).unwrap_or(f64::INFINITY)
+        }
+        HeadEnvelope::LayeredPolygon { slices } => slices
+            .iter()
+            .filter(|s| s.polygon_xy_mm.iter().any(|p| p[0].hypot(p[1]) >= dist_xy))
+            .map(|s| s.z_above_tip_mm)
+            .fold(f64::INFINITY, f64::min),
+    }
+}
+
+/// Sample spacing along printed segments in [`HeightField::exact_head_clearance`].
+const EXACT_STEP_MM: f64 = 0.02;
+
+/// Largest horizontal distance from the nozzle axis at which the head can touch material.
+fn envelope_reach_mm(envelope: &HeadEnvelope) -> f64 {
+    match envelope {
+        HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm,
+            carriage_radius_mm,
+            ..
+        } => nozzle_tip_radius_mm.max(*carriage_radius_mm),
+        HeadEnvelope::LayeredPolygon { slices } => slices
+            .iter()
+            .flat_map(|s| s.polygon_xy_mm.iter())
+            .map(|p| (p[0] * p[0] + p[1] * p[1]).sqrt())
+            .fold(0.0_f64, f64::max),
     }
 }
 
