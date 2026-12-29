@@ -24,6 +24,11 @@ pub trait MeshExporter: Send + Sync {
     ) -> Result<Vec<u8>, FormatError>;
 }
 
+/// 80-byte label plus the triangle count.
+const HEADER_LEN: usize = 84;
+/// Normal, three corners and the attribute field of one binary STL triangle.
+const TRIANGLE_LEN: usize = 50;
+
 pub struct StlMeshExporter;
 
 impl MeshExporter for StlMeshExporter {
@@ -33,7 +38,19 @@ impl MeshExporter for StlMeshExporter {
         options: &MeshExportOptions,
     ) -> Result<Vec<u8>, FormatError> {
         let sides = options.radial_sides.clamp(4, 24);
-        let mut triangles: Vec<[[f32; 3]; 3]> = Vec::new();
+        // Triangles go straight into the file, sized once for every extrusion. Collecting them
+        // first needs about twice the memory, too much for the limit of the SolidCraft plugin.
+        let extrusions = toolpath
+            .segments
+            .iter()
+            .filter(|s| s.kind == SegmentKind::Extrude)
+            .count();
+        let mut out = Vec::with_capacity(HEADER_LEN + extrusions * sides * 2 * TRIANGLE_LEN);
+        let label = b"ArcWeave Binary STL Strand Export";
+        out.extend_from_slice(label);
+        // Rest of the header and the triangle count, which is filled in at the end.
+        out.resize(HEADER_LEN, 0);
+
         let mut cur_pos = [0.0_f64; 3];
 
         for (idx, seg) in toolpath.segments.iter().enumerate() {
@@ -52,40 +69,22 @@ impl MeshExporter for StlMeshExporter {
                     }
                     let rx = (seg.width_mm.unwrap_or(0.5) * 0.5).max(0.05);
                     let rz = (seg.height_mm.unwrap_or(0.2) * 0.5).max(0.05);
-                    append_tube_segment(&mut triangles, cur_pos, seg.end_mm, rx, rz, sides);
+                    append_tube_segment(&mut out, cur_pos, seg.end_mm, rx, rz, sides);
                     cur_pos = seg.end_mm;
                 }
             }
         }
 
-        let mut out = Vec::with_capacity(84 + triangles.len() * 50);
-        let mut header = [0_u8; 80];
-        let label = b"ArcWeave Binary STL Strand Export";
-        header[..label.len()].copy_from_slice(label);
-        out.extend_from_slice(&header);
-        let count_u32 = u32::try_from(triangles.len())
+        let count_u32 = u32::try_from((out.len() - HEADER_LEN) / TRIANGLE_LEN)
             .map_err(|_| FormatError::Serialization("triangle count exceeds u32".into()))?;
-        out.extend_from_slice(&count_u32.to_le_bytes());
-
-        for tri in triangles {
-            let n = compute_normal(tri[0], tri[1], tri[2]);
-            for v in n {
-                out.extend_from_slice(&v.to_le_bytes());
-            }
-            for vertex in tri {
-                for c in vertex {
-                    out.extend_from_slice(&c.to_le_bytes());
-                }
-            }
-            out.extend_from_slice(&0_u16.to_le_bytes());
-        }
+        out[HEADER_LEN - 4..HEADER_LEN].copy_from_slice(&count_u32.to_le_bytes());
 
         Ok(out)
     }
 }
 
 fn append_tube_segment(
-    triangles: &mut Vec<[[f32; 3]; 3]>,
+    out: &mut Vec<u8>,
     start: [f64; 3],
     end: [f64; 3],
     rx: f64,
@@ -126,9 +125,17 @@ fn append_tube_segment(
 
     for i in 0..sides {
         let j = (i + 1) % sides;
-        triangles.push([r0[i], r0[j], r1[j]]);
-        triangles.push([r0[i], r1[j], r1[i]]);
+        append_triangle(out, [r0[i], r0[j], r1[j]]);
+        append_triangle(out, [r0[i], r1[j], r1[i]]);
     }
+}
+
+fn append_triangle(out: &mut Vec<u8>, tri: [[f32; 3]; 3]) {
+    let normal = compute_normal(tri[0], tri[1], tri[2]);
+    for v in normal.into_iter().chain(tri.into_iter().flatten()) {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&0_u16.to_le_bytes());
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
