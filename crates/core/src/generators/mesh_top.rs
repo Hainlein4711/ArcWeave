@@ -401,7 +401,7 @@ impl SurfaceGrid {
             .iter()
             .filter(|(z, _)| z.is_finite())
             .fold((0.0, 0.0), |(s, ws), (z, wt)| (s + z * (wt + 1e-6), ws + wt + 1e-6));
-        (wsum > 0.0).then(|| sum / wsum)
+        (wsum > 0.0).then_some(sum / wsum)
     }
 
     /// Highest top surface within `r` mm of the segment `a`-`b` (bounding box test).

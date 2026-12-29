@@ -511,4 +511,85 @@ mod tests {
             high.diagnostics.findings
         );
     }
+
+    /// Vase with the default values of the SolidCraft export form, except for the wave height.
+    fn export_form_vase(wave_amplitude_mm: f64) -> ToolpathIR {
+        let mut spec = sample_vase_spec();
+        for (key, value) in [
+            ("height_mm", json!(50.0)),
+            ("base_radius_mm", json!(28.0)),
+            ("top_radius_mm", json!(34.0)),
+            ("wave_amplitude_mm", json!(wave_amplitude_mm)),
+            ("wave_count", json!(6)),
+            ("bottom_layers", json!(2)),
+            ("segments_per_rev", json!(96)),
+        ] {
+            spec.params.insert(key.into(), value);
+        }
+        let machine = find_machine_preset("generic-klipper").unwrap();
+        run_pipeline(&spec, &machine, &[find_material_preset("pla").unwrap()]).unwrap()
+    }
+
+    #[test]
+    fn export_form_defaults_do_not_report_a_collision_the_grid_made_up() {
+        let ir = export_form_vase(1.6);
+        assert!(ir.diagnostics.ok, "unexpected findings: {:?}", ir.diagnostics.findings);
+        let tightest = ir
+            .diagnostics
+            .segment_metrics
+            .iter()
+            .map(|m| m.collision_margin_mm)
+            .fold(f64::INFINITY, f64::min);
+        assert!((0.0..0.2).contains(&tightest), "got {tightest}");
+
+        // Higher waves on the same vase do bring the nozzle into the strand below.
+        let steep = export_form_vase(2.4);
+        assert!(steep.diagnostics.findings.iter().any(|f| f.code == "HEAD_COLLISION"));
+    }
+
+    #[test]
+    fn exact_head_clearance_measures_the_path_instead_of_cell_centres() {
+        use crate::model::Segment;
+
+        let seg = |kind: SegmentKind, end: [f64; 3], width: f64| Segment {
+            kind,
+            tool_id: 0,
+            end_mm: end,
+            width_mm: Some(width),
+            height_mm: Some(0.2),
+            speed_mm_s: 40.0,
+            dwell_s: None,
+            fan_part_pct: None,
+            fan_aux_pct: None,
+            nozzle_temp_c: None,
+            retract: false,
+            role: SegmentRole::Wall,
+            flags: Vec::new(),
+        };
+        let cone = HeadEnvelope::ConeCylinder {
+            nozzle_tip_radius_mm: 1.5,
+            cone_half_angle_deg: 45.0,
+            carriage_radius_mm: 18.0,
+            carriage_clearance_z_mm: 12.0,
+        };
+        let hf = HeightField::new(1.0);
+        let top = [f64::NEG_INFINITY, 14.0];
+        // Wall 5.9 mm from the nozzle axis, 4 mm above the tip. The cone is 4.4 mm up there.
+        let wall = |width: f64| {
+            [
+                seg(SegmentKind::Travel, [5.9, -10.0, 14.0], width),
+                seg(SegmentKind::Extrude, [5.9, 10.0, 14.0], width),
+            ]
+        };
+        let mut budget = 1_000_000;
+        let c = hf
+            .exact_head_clearance(&wall(0.6), &top, [0.0, 0.0, 10.0], &cone, &mut budget)
+            .unwrap();
+        assert!((c - 0.4).abs() < 0.01, "got {c}");
+
+        // The grid result stands for beads wider than a cell and when the budget is used up.
+        assert!(hf.exact_head_clearance(&wall(2.0), &top, [0.0, 0.0, 10.0], &cone, &mut budget).is_none());
+        let mut spent = 10;
+        assert!(hf.exact_head_clearance(&wall(0.6), &top, [0.0, 0.0, 10.0], &cone, &mut spent).is_none());
+    }
 }

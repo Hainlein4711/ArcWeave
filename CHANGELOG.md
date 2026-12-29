@@ -4,6 +4,11 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `HEAD_COLLISION` no longer depends on how the toolpath falls on the 1 mm collision grid. Clearances below 0.6 mm on the grid are now measured along the printed path itself. The export form's default vase was refused with a clearance of -0.08 mm where the path has +0.08 mm. The limit of -0.05 mm, the head envelopes and the unchecked zone around the nozzle tip are unchanged.
+- Strand GLB export writes the file in one pass instead of collecting all vertices first, so it needs about the size of the file in memory. In SolidCraft the default vase ran into the plugin's 128 MiB limit. The files are unchanged.
+- Strand STL export likewise writes straight into the file. In SolidCraft a 150 mm vase ran into the same limit. The files are unchanged.
+
 ## [0.4.3] - 2026-12-21
 
 ### Changed

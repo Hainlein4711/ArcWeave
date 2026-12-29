@@ -1,0 +1,31 @@
+{
+  "entry": "strand-glb",
+  "params": {
+    "generator": "nonplanar-vase",
+    "mesh_tolerance_mm": 0,
+    "point_spacing_mm": 0.8,
+    "brim_width_mm": 0,
+    "wall_count": 2,
+    "top_layers": 3,
+    "infill_percent": 15,
+    "max_top_slope_deg": 30,
+    "material_preset": "pla",
+    "use_design_dimensions": false,
+    "use_saved_config": true,
+    "height_mm": 50,
+    "base_radius_mm": 28,
+    "top_radius_mm": 34,
+    "cross_section": "circle",
+    "section_lobes": 6,
+    "nonplanar_start_z_mm": 0,
+    "wave_amplitude_mm": 1.6,
+    "wave_count": 6,
+    "flat_top_rim": true,
+    "segments_per_rev": 96,
+    "transition_z_mm": 18,
+    "top_rim_layers": 2,
+    "rounds": 2,
+    "fields_per_rev": 12,
+    "bottom_layers": 2
+  }
+}

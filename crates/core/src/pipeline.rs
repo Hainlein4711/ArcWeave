@@ -184,6 +184,9 @@ pub(crate) fn process_ir(
     let mut findings: Vec<DiagnosticFinding> = std::mem::take(&mut ir.diagnostics.findings);
     let mut metrics: Vec<SegmentMetric> = Vec::with_capacity(ir.segments.len());
     let mut heightfield = HeightField::new(1.0);
+    let mut recheck_budget = COLLISION_RECHECK_BUDGET;
+    // Highest extruded Z up to and including each segment.
+    let mut printed_top: Vec<f64> = Vec::with_capacity(ir.segments.len());
 
     let mut min_b = [f64::INFINITY; 3];
     let mut max_b = [f64::NEG_INFINITY; 3];
@@ -283,9 +286,18 @@ pub(crate) fn process_ir(
             // Check the end point plus interior points of long travel moves, so a travel that
             // sweeps across printed material is caught even when both ends are clear. Extrusions
             // follow the material they lay down; sampling them only adds 1 mm grid noise.
+            // Near misses and collisions on the grid are measured again on the real path.
+            let mut clearance_at = |p: [f64; 3]| {
+                let grid = heightfield.evaluate_head_clearance(p[0], p[1], p[2], &ext.head_envelope);
+                if grid >= COLLISION_RECHECK_BELOW_MM {
+                    return grid;
+                }
+                heightfield
+                    .exact_head_clearance(&ir.segments[..idx], &printed_top, p, &ext.head_envelope, &mut recheck_budget)
+                    .unwrap_or(grid)
+            };
             let mut worst_point = seg.end_mm;
-            collision_margin =
-                heightfield.evaluate_head_clearance(seg.end_mm[0], seg.end_mm[1], seg.end_mm[2], &ext.head_envelope);
+            collision_margin = clearance_at(seg.end_mm);
             let interior = if seg.kind == SegmentKind::Travel && dist > COLLISION_SAMPLE_STEP_MM {
                 (dist / COLLISION_SAMPLE_STEP_MM).ceil() as usize - 1
             } else {
@@ -298,13 +310,13 @@ pub(crate) fn process_ir(
                     cur_pos[1] + (seg.end_mm[1] - cur_pos[1]) * t,
                     cur_pos[2] + (seg.end_mm[2] - cur_pos[2]) * t,
                 ];
-                let c = heightfield.evaluate_head_clearance(p[0], p[1], p[2], &ext.head_envelope);
+                let c = clearance_at(p);
                 if c < collision_margin {
                     collision_margin = c;
                     worst_point = p;
                 }
             }
-            if collision_margin < -0.05 {
+            if collision_margin < COLLISION_MARGIN_MM {
                 findings.push(DiagnosticFinding {
                     severity: Severity::Error,
                     code: "HEAD_COLLISION".to_string(),
@@ -390,6 +402,13 @@ pub(crate) fn process_ir(
             min_layer_time_seen = min_layer_time_seen.min(lt);
         }
 
+        let top_before = printed_top.last().copied().unwrap_or(f64::NEG_INFINITY);
+        printed_top.push(if seg.kind == SegmentKind::Extrude {
+            top_before.max(cur_pos[2]).max(seg.end_mm[2])
+        } else {
+            top_before
+        });
+
         metrics.push(SegmentMetric {
             volumetric_flow_mm3_s: flow,
             speed_mm_s: seg.speed_mm_s,
@@ -457,6 +476,17 @@ pub(crate) fn process_ir(
 
     Ok(ir)
 }
+
+/// Clearance (mm) below which the head counts as colliding with printed material.
+const COLLISION_MARGIN_MM: f64 = -0.05;
+
+/// Grid clearance (mm) below which the clearance is measured on the real path. The grid can be off
+/// by more than half a millimetre either way, so near misses are rechecked as well as collisions.
+const COLLISION_RECHECK_BELOW_MM: f64 = 0.6;
+
+/// Work spent on rechecking grid collisions, in segments and samples looked at. Keeps a print with
+/// very many near misses from running into the host's time limit; past it the grid result stands.
+const COLLISION_RECHECK_BUDGET: usize = 200_000_000;
 
 /// Spacing (mm) of interior collision samples along long travel moves (twice the 1 mm heightfield
 /// cell). The envelope is far wider than this step, so an obstacle cannot pass between samples.
