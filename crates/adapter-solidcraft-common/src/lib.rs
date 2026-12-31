@@ -49,6 +49,7 @@ pub struct PluginParams {
     pub use_design_dimensions: Option<bool>,
     pub use_saved_config: Option<bool>,
     pub custom_machine_json: Option<String>,
+    pub mesh_body_pick: Option<Vec<Value>>,
     pub mesh_body: Option<String>,
     pub mesh_tolerance_mm: Option<f64>,
     pub point_spacing_mm: Option<f64>,
@@ -596,11 +597,21 @@ pub fn is_mesh_generator(id: &str) -> bool {
 /// The body to read for a mesh generator: from the form, else from the saved spec.
 pub fn mesh_body_name(params: &PluginParams, saved_spec: Option<&ProjectSpec>) -> Option<String> {
     params
-        .mesh_body
+        .mesh_body_pick
         .as_deref()
+        .and_then(|picks| picks.first())
+        .and_then(|pick| pick.get("name").and_then(Value::as_str))
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+        .or_else(|| {
+            params
+                .mesh_body
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
         .or_else(|| {
             saved_spec?.geometry_inputs.iter().flatten().find_map(|g| match g {
                 GeometryInput::Mesh { body, .. } => body.clone(),

@@ -438,6 +438,7 @@ impl ui_provider::Guest for ArcWeaveCommandPlugin {
         Ok(())
     }
     fn on_enter(_workspace: String) -> Result<(), PluginError> {
+        let _ = handle_diagnostics_panel();
         Ok(())
     }
     fn on_exit(_workspace: String) -> Result<(), PluginError> {
@@ -447,8 +448,9 @@ impl ui_provider::Guest for ArcWeaveCommandPlugin {
 
 fn declarations() -> ui::Declarations {
     use ui::{
-        ButtonSpec, Column, Declarations, DockZone, Field, FieldKind, FormSpec, Layout, Node,
-        PanelSpec, SelectionMode, TableSpec, Widget,
+        ButtonSpec, Column, Declarations, DesignKind, DockZone, Field, FieldKind, FormSpec,
+        Layout, Node, PanelSpec, RibbonGroup, RibbonTab, SelectionMode, TableSpec, Widget,
+        WorkspaceSpec,
     };
     let col = |key: &str, label: &str, unit: Option<&str>| Column {
         key: key.into(),
@@ -515,7 +517,29 @@ fn declarations() -> ui::Declarations {
                 ],
             },
         }],
-        workspaces: Vec::new(),
+        workspaces: vec![WorkspaceSpec {
+            id: "arcweave".into(),
+            name: "ArcWeave".into(),
+            icon: "ws_design".into(),
+            applies_to: vec![DesignKind::Part, DesignKind::Assembly],
+            ribbon: vec![RibbonTab {
+                name: "ArcWeave".into(),
+                groups: vec![
+                    RibbonGroup {
+                        name: "Toolpaths".into(),
+                        entries: vec!["configure".into(), "preview".into()],
+                    },
+                    RibbonGroup {
+                        name: "Analysis & Setup".into(),
+                        entries: vec!["diagnostics".into(), "save-machine-profile".into()],
+                    },
+                ],
+            }],
+            panels: vec![(DockZone::Right, vec![panel::PANEL.into()])],
+            builtin_panels: vec!["browser".into()],
+            on_enter: Some("diagnostics-panel".into()),
+            on_exit: None,
+        }],
     }
 }
 

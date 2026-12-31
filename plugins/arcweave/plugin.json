@@ -1,7 +1,7 @@
 {
   "id": "arcweave",
   "name": "ArcWeave",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "min_host_version": "0.70.0",
   "description": "Non-planar 3D printing toolpath generator, preflight diagnostics & 3D preview. Pair with ArcWeave Exporter for G-code/3MF export. Verify G-code before printing; use at your own risk.",
   "updates": {
@@ -51,6 +51,29 @@
         }
       ],
       "description": "Selects the non-planar toolpath generator stored in the SolidCraft document."
+    },
+    "mesh_body_pick": {
+      "type": "array",
+      "title": "Pick Body to Print",
+      "maxItems": 1,
+      "items": {
+        "type": "object"
+      },
+      "x-solidcraft-selection": {
+        "version": 1,
+        "accept": [
+          "body"
+        ]
+      },
+      "x-solidcraft-section": "Geometry",
+      "description": "Pick a closed body in the 3D view (or enter its name below).",
+      "x-solidcraft-visible-when": {
+        "field": "generator",
+        "in": [
+          "mesh-vase",
+          "mesh-nonplanar-top"
+        ]
+      }
     },
     "mesh_body": {
       "type": "string",
@@ -816,6 +839,9 @@
             "generator": {
               "$ref": "#/$defs/generator"
             },
+            "mesh_body_pick": {
+              "$ref": "#/$defs/mesh_body_pick"
+            },
             "mesh_body": {
               "$ref": "#/$defs/mesh_body"
             },
@@ -944,7 +970,8 @@
             "kind": "ribbon",
             "name": "Model"
           }
-        ]
+        ],
+        "job": true
       },
       {
         "name": "diagnostics",
@@ -1022,7 +1049,8 @@
             "kind": "ribbon",
             "name": "Inspect"
           }
-        ]
+        ],
+        "job": true
       },
       {
         "name": "save-machine-profile",
@@ -1083,7 +1111,9 @@
     "listeners": [
       {
         "entry": "diagnostics-changed",
-        "on": ["design.changed"]
+        "on": [
+          "design.changed"
+        ]
       }
     ],
     "ui": {
@@ -1092,17 +1122,36 @@
         {
           "id": "arcweave-diagnostics",
           "title": "ArcWeave Diagnostics",
-          "zones": ["bottom", "right"],
+          "zones": [
+            "bottom",
+            "right"
+          ],
           "initially_visible": false,
           "layout": {
             "root": 0,
             "nodes": [
-              { "widget": { "group": [1, 2, 3] } },
+              {
+                "widget": {
+                  "group": [
+                    1,
+                    2,
+                    3
+                  ]
+                }
+              },
               {
                 "widget": {
                   "toolbar": [
-                    { "label": "Refresh", "icon": null, "entry": "diagnostics-panel" },
-                    { "label": "Preview", "icon": null, "entry": "preview" }
+                    {
+                      "label": "Refresh",
+                      "icon": null,
+                      "entry": "diagnostics-panel"
+                    },
+                    {
+                      "label": "Preview",
+                      "icon": null,
+                      "entry": "preview"
+                    }
                   ]
                 }
               },
@@ -1112,9 +1161,21 @@
                     "bind": "/checks",
                     "row_id": "id",
                     "columns": [
-                      { "key": "code", "label": "Check", "unit": null },
-                      { "key": "severity", "label": "Status", "unit": null },
-                      { "key": "detail", "label": "Detail", "unit": null }
+                      {
+                        "key": "code",
+                        "label": "Check",
+                        "unit": null
+                      },
+                      {
+                        "key": "severity",
+                        "label": "Status",
+                        "unit": null
+                      },
+                      {
+                        "key": "detail",
+                        "label": "Detail",
+                        "unit": null
+                      }
                     ],
                     "select": "none",
                     "on_select": null,
@@ -1127,9 +1188,27 @@
                   "form": {
                     "bind": "/summary",
                     "fields": [
-                      { "key": "state", "label": "Preflight", "kind": "text", "choices": [], "on_change": null },
-                      { "key": "setup", "label": "Setup", "kind": "text", "choices": [], "on_change": null },
-                      { "key": "stats", "label": "Toolpath", "kind": "text", "choices": [], "on_change": null }
+                      {
+                        "key": "state",
+                        "label": "Preflight",
+                        "kind": "text",
+                        "choices": [],
+                        "on_change": null
+                      },
+                      {
+                        "key": "setup",
+                        "label": "Setup",
+                        "kind": "text",
+                        "choices": [],
+                        "on_change": null
+                      },
+                      {
+                        "key": "stats",
+                        "label": "Toolpath",
+                        "kind": "text",
+                        "choices": [],
+                        "on_change": null
+                      }
                     ]
                   }
                 }
@@ -1138,7 +1217,50 @@
           }
         }
       ],
-      "workspaces": []
+      "workspaces": [
+        {
+          "id": "arcweave",
+          "name": "ArcWeave",
+          "icon": "ws_design",
+          "applies_to": [
+            "part",
+            "assembly"
+          ],
+          "ribbon": [
+            {
+              "name": "ArcWeave",
+              "groups": [
+                {
+                  "name": "Toolpaths",
+                  "entries": [
+                    "configure",
+                    "preview"
+                  ]
+                },
+                {
+                  "name": "Analysis & Setup",
+                  "entries": [
+                    "diagnostics",
+                    "save-machine-profile"
+                  ]
+                }
+              ]
+            }
+          ],
+          "panels": [
+            [
+              "right",
+              [
+                "arcweave-diagnostics"
+              ]
+            ]
+          ],
+          "builtin_panels": [
+            "browser"
+          ],
+          "on_enter": "diagnostics-panel"
+        }
+      ]
     },
     "limits": {
       "fuel": 100000000000,
