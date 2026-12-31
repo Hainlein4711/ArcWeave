@@ -1,9 +1,10 @@
 wit_bindgen::generate!({
     path: "../adapter-solidcraft-common/wit",
-    world: "command-plugin",
+    world: "panel-plugin",
 });
 
 use arcweave_core::{MachineProfile, ProjectSpec, find_machine_preset, run_pipeline};
+use arcweave_solidcraft_common::panel;
 use arcweave_solidcraft_common::preview::{
     PREVIEW_SKETCH_NAME, PreviewOptions, build_preview, preview_offset, round_point,
 };
@@ -12,9 +13,10 @@ use arcweave_solidcraft_common::{
     mesh_body_name, mesh_request, parse_design_bounds, parse_sketch_outline,
     parse_spec_from_notes_json, run_diagnostics, with_next_step, EXPORTER_HINT, EXPORTER_URL,
 };
-use craft::plugin::types::{FieldFailure, PluginError};
-use craft::plugin::{commands, control, log, user_storage};
+use craft::plugin::types::{Datum, FieldFailure, PluginError, Value as Cell};
+use craft::plugin::{commands, control, log, ui, user_storage};
 use exports::craft::plugin::entry::Guest;
+use exports::craft::plugin::ui_provider;
 use serde_json::{Value, json};
 
 const MAX_USER_PROFILE_BYTES: usize = 48 * 1024;
@@ -26,6 +28,8 @@ impl Guest for ArcWeaveCommandPlugin {
         match entry.as_str() {
             "configure" => handle_configure(&params),
             "diagnostics" => handle_diagnostics(&params),
+            "diagnostics-panel" => handle_diagnostics_panel(),
+            "diagnostics-changed" => handle_diagnostics_changed(),
             "save-machine-profile" => handle_save_machine_profile(&params),
             "preview" => handle_preview(&params),
             other => Err(invalid_input("entry", format!("unknown entry '{other}'"))),
@@ -99,6 +103,8 @@ fn handle_configure(raw_params: &str) -> Result<String, PluginError> {
         ),
     );
     control::progress(1.0, "Done");
+    let panel_summary = panel::build_data(&payload);
+    let _ = ui::set_data(panel::PANEL, &to_data(panel_summary.data));
 
     reply_with_next_step(serde_json::to_value(&payload))
 }
@@ -147,6 +153,8 @@ fn handle_diagnostics(raw_params: &str) -> Result<String, PluginError> {
         log::Level::Info,
         &format!("ArcWeave diagnostics done. {EXPORTER_HINT} {EXPORTER_URL}"),
     );
+    let panel_summary = panel::build_data(&payload);
+    let _ = ui::set_data(panel::PANEL, &to_data(panel_summary.data));
     reply_with_next_step(serde_json::to_value(&payload))
 }
 
@@ -376,6 +384,139 @@ fn invalid_input(field: &str, reason: impl ToString) -> PluginError {
         field: field.to_string(),
         reason: reason.to_string(),
     })
+}
+
+fn handle_diagnostics_panel() -> Result<String, PluginError> {
+    let params = PluginParams::default();
+    let saved_spec = read_saved_spec();
+    let design_bounds = read_design_bounds();
+    let custom_machine = load_custom_machine(
+        saved_spec
+            .as_ref()
+            .map(|s| s.machine_profile_id.as_str()),
+    )?;
+    let (mut spec, machine, materials, derived) =
+        build_spec_and_profiles(&params, design_bounds, saved_spec.as_ref(), custom_machine, None)
+            .map_err(|e| invalid_input("params", e))?;
+    load_body_mesh(&mut spec, &params)?;
+    let payload = run_diagnostics(&spec, &machine, &materials, derived)
+        .map_err(|e| invalid_input("params", e))?;
+    let summary = panel::build_data(&payload);
+    let _ = ui::show_panel(panel::PANEL, true);
+    ui::set_data(panel::PANEL, &to_data(summary.data))?;
+    Ok(json!({
+        "panel": panel::PANEL,
+        "ok": payload.ok,
+        "findings": summary.findings,
+    })
+    .to_string())
+}
+
+fn handle_diagnostics_changed() -> Result<String, PluginError> {
+    let _ = ui::set_data(panel::PANEL, &to_data(panel::stale_data()));
+    Ok(json!({ "stale": true }).to_string())
+}
+
+fn to_data(cells: Vec<(String, panel::Cell)>) -> Vec<Datum> {
+    cells
+        .into_iter()
+        .map(|(path, cell)| Datum {
+            path,
+            value: match cell {
+                panel::Cell::Text(t) => Cell::Text(t),
+                panel::Cell::Number(n) => Cell::Number(n),
+            },
+        })
+        .collect()
+}
+
+impl ui_provider::Guest for ArcWeaveCommandPlugin {
+    fn describe() -> ui::Declarations {
+        declarations()
+    }
+    fn on_event(_event: ui::UiEvent) -> Result<(), PluginError> {
+        Ok(())
+    }
+    fn on_enter(_workspace: String) -> Result<(), PluginError> {
+        Ok(())
+    }
+    fn on_exit(_workspace: String) -> Result<(), PluginError> {
+        Ok(())
+    }
+}
+
+fn declarations() -> ui::Declarations {
+    use ui::{
+        ButtonSpec, Column, Declarations, DockZone, Field, FieldKind, FormSpec, Layout, Node,
+        PanelSpec, SelectionMode, TableSpec, Widget,
+    };
+    let col = |key: &str, label: &str, unit: Option<&str>| Column {
+        key: key.into(),
+        label: label.into(),
+        unit: unit.map(str::to_string),
+    };
+    let field = |key: &str, label: &str| Field {
+        key: key.into(),
+        label: label.into(),
+        kind: FieldKind::Text,
+        choices: Vec::new(),
+        on_change: None,
+    };
+    Declarations {
+        ui_version: 1,
+        panels: vec![PanelSpec {
+            id: panel::PANEL.into(),
+            title: "ArcWeave Diagnostics".into(),
+            zones: vec![DockZone::Bottom, DockZone::Right],
+            layout: Layout {
+                root: 0,
+                nodes: vec![
+                    Node {
+                        widget: Widget::Group(vec![1, 2, 3]),
+                    },
+                    Node {
+                        widget: Widget::Toolbar(vec![
+                            ButtonSpec {
+                                label: "Refresh".into(),
+                                icon: None,
+                                entry: "diagnostics-panel".into(),
+                            },
+                            ButtonSpec {
+                                label: "Preview".into(),
+                                icon: None,
+                                entry: "preview".into(),
+                            },
+                        ]),
+                    },
+                    Node {
+                        widget: Widget::Table(TableSpec {
+                            bind: "/checks".into(),
+                            row_id: "id".into(),
+                            columns: vec![
+                                col("code", "Check", None),
+                                col("severity", "Status", None),
+                                col("detail", "Detail", None),
+                            ],
+                            select: SelectionMode::None,
+                            on_select: None,
+                            on_edit: None,
+                        }),
+                    },
+                    Node {
+                        widget: Widget::Form(FormSpec {
+                            bind: "/summary".into(),
+                            fields: vec![
+                                field("state", "Preflight"),
+                                field("setup", "Setup"),
+                                field("stats", "Toolpath"),
+                            ],
+                        }),
+                    },
+                ],
+            },
+        }],
+        workspaces: Vec::new(),
+    }
 }
 
 export!(ArcWeaveCommandPlugin);

@@ -4,6 +4,11 @@ All notable changes to **ArcWeave** are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-31
+
+### Added
+- Docked **ArcWeave Diagnostics** live panel (`ui@0.1` + `design@0.1`) in the SolidCraft plugin (`diagnostics-panel`), showing live preflight status, toolpath summary, bounds, and head-collision/flow findings, plus automatic updates after `configure` and `diagnostics`. Requires SolidCraft 0.70.0 or newer.
+
 ## [0.4.4] - 2026-12-29
 
 ### Fixed

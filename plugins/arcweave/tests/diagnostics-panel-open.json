@@ -1,0 +1,12 @@
+{
+  "entry": "diagnostics-panel",
+  "params": {},
+  "expect": {
+    "reply": {
+      "result": {
+        "panel": "arcweave-diagnostics",
+        "ok": true
+      }
+    }
+  }
+}

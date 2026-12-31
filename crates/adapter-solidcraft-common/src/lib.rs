@@ -1,3 +1,4 @@
+pub mod panel;
 pub mod preview;
 
 use std::collections::BTreeMap;

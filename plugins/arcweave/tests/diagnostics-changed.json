@@ -1,0 +1,16 @@
+{
+  "entry": "diagnostics-changed",
+  "params": {
+    "design": {
+      "document_id": "d",
+      "revision": "r1"
+    }
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "stale": true
+      }
+    }
+  }
+}

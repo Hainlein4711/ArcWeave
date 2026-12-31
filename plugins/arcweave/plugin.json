@@ -1,7 +1,8 @@
 {
   "id": "arcweave",
   "name": "ArcWeave",
-  "version": "0.4.4",
+  "version": "0.4.5",
+  "min_host_version": "0.70.0",
   "description": "Non-planar 3D printing toolpath generator, preflight diagnostics & 3D preview. Pair with ArcWeave Exporter for G-code/3MF export. Verify G-code before printing; use at your own risk.",
   "updates": {
     "github": "Hainlein4711/arcweave-solidcraft"
@@ -9,7 +10,9 @@
   "capabilities": [
     "commands@0.2",
     "storage@0.1",
-    "user-storage@0.1"
+    "user-storage@0.1",
+    "ui@0.1",
+    "design@0.1"
   ],
   "$defs": {
     "generator": {
@@ -1042,6 +1045,26 @@
           },
           "x-solidcraft-submit-label": "Save Machine Profile"
         }
+      },
+      {
+        "name": "diagnostics-panel",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "title": "Live Diagnostics Panel",
+          "x-solidcraft-icon": "icons/diagnostics-panel.svg",
+          "additionalProperties": true,
+          "properties": {}
+        }
+      },
+      {
+        "name": "diagnostics-changed",
+        "effect": "read",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {}
+        }
       }
     ],
     "ribbon_groups": [
@@ -1052,10 +1075,71 @@
           "configure",
           "preview",
           "diagnostics",
+          "diagnostics-panel",
           "save-machine-profile"
         ]
       }
     ],
+    "listeners": [
+      {
+        "entry": "diagnostics-changed",
+        "on": ["design.changed"]
+      }
+    ],
+    "ui": {
+      "ui_version": 1,
+      "panels": [
+        {
+          "id": "arcweave-diagnostics",
+          "title": "ArcWeave Diagnostics",
+          "zones": ["bottom", "right"],
+          "initially_visible": false,
+          "layout": {
+            "root": 0,
+            "nodes": [
+              { "widget": { "group": [1, 2, 3] } },
+              {
+                "widget": {
+                  "toolbar": [
+                    { "label": "Refresh", "icon": null, "entry": "diagnostics-panel" },
+                    { "label": "Preview", "icon": null, "entry": "preview" }
+                  ]
+                }
+              },
+              {
+                "widget": {
+                  "table": {
+                    "bind": "/checks",
+                    "row_id": "id",
+                    "columns": [
+                      { "key": "code", "label": "Check", "unit": null },
+                      { "key": "severity", "label": "Status", "unit": null },
+                      { "key": "detail", "label": "Detail", "unit": null }
+                    ],
+                    "select": "none",
+                    "on_select": null,
+                    "on_edit": null
+                  }
+                }
+              },
+              {
+                "widget": {
+                  "form": {
+                    "bind": "/summary",
+                    "fields": [
+                      { "key": "state", "label": "Preflight", "kind": "text", "choices": [], "on_change": null },
+                      { "key": "setup", "label": "Setup", "kind": "text", "choices": [], "on_change": null },
+                      { "key": "stats", "label": "Toolpath", "kind": "text", "choices": [], "on_change": null }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "workspaces": []
+    },
     "limits": {
       "fuel": 100000000000,
       "memory_mib": 128,
